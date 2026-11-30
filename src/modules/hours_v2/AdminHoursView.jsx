@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useAppContext } from '../../context/AppContext';
+import AdminManualHours from '../../components/AdminManualHours';
 import { Link } from 'react-router-dom';
 import { summarizeAdminHours } from '../../utils/adminHoursSummary';
 
@@ -22,6 +23,8 @@ export default function AdminHoursView() {
     const end = new Date(week);
     end.setDate(end.getDate() + 7);
     const [groupBy, setGroupBy] = useState('site');
+    const [adding,setAdding]=useState(false);
+    const [notice,setNotice]=useState('');
     const summary = useMemo(() => summarizeAdminHours({
         sessions: timeSessions || [], users: users || [], sites: sites || [],
         companyId: currentUser?.role === 'admin' ? currentCompanyId : null,
@@ -91,10 +94,12 @@ export default function AdminHoursView() {
         <div className="mx-auto max-w-4xl p-4 pb-24 text-slate-100 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <div><h1 className="text-2xl font-bold">Heures hebdomadaires</h1><p className="text-slate-400">Heures corrigées prises en compte dans les totaux.</p></div>
-                <Link to="/timetracking/validation" className="min-h-11 rounded-lg bg-blue-600 px-4 py-3 text-sm font-semibold text-white">
+                <div className="flex flex-wrap gap-2"><button type="button" onClick={()=>{setAdding(v=>!v);setNotice('');}} className="min-h-11 rounded-lg bg-emerald-700 px-4 py-3 text-sm font-semibold text-white">+ Ajouter des heures</button><Link to="/timetracking/validation" className="min-h-11 rounded-lg bg-blue-600 px-4 py-3 text-sm font-semibold text-white">
                     Vérifier, corriger et valider
-                </Link>
+                </Link></div>
             </div>
+            {notice&&<p role="status" className="rounded-lg bg-emerald-950 p-3 text-emerald-200">{notice}</p>}
+            {adding&&<AdminManualHours onClose={()=>setAdding(false)} onSaved={row=>{setAdding(false);setWeek(mondayOf(row.punch_start_at));setNotice('Heures enregistrées, en attente de validation.');}}/>}
             <div className="flex items-center gap-3 rounded-xl bg-slate-800 p-3">
                 <button className="rounded-lg bg-slate-700 px-4 py-2" onClick={() => changeWeek(-1)} aria-label="Semaine précédente">←</button>
                 <span className="flex-1 text-center font-semibold">Semaine du {localDate(week)} au {localDate(new Date(end.getTime() - 86400000))}</span>

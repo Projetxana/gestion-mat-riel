@@ -55,7 +55,31 @@ export const prepareDurationCorrection = (session, entered, reason) => {
 };
 
  // Reassignment is independent of duration: preserve exact timestamps when unchanged.
+export const localSessionDate = value => {
+    const d = new Date(value);
+    return Number.isFinite(d.getTime()) ? [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-') : '';
+};
 export const prepareSessionCorrection = (session, draft, sites, tasks) => {
+    const originalStart = new Date(session.corrected_start_at || session.punch_start_at);
+    const dateChanged = draft.date != null && draft.date !== localSessionDate(originalStart);
+    if (dateChanged) {
+        if (!session.punch_end_at || !/^\d{4}-\d{2}-\d{2}$/.test(draft.date)) return {error:'Date invalide ou pointage ouvert.'};
+        const [y,m,d] = draft.date.split('-').map(Number);
+        const start = new Date(originalStart);
+        start.setFullYear(y,m-1,d);
+        if (localSessionDate(start)!==draft.date || draft.date>localSessionDate(new Date())) return {error:'Sélectionnez une date valide, non future.'};
+        const previousEnd = new Date(session.corrected_end_at || session.punch_end_at);
+        const unchanged = String(draft.hours).trim()===currentDuration(session);
+        const hours = parseLocalizedHours(draft.hours);
+        const duration = unchanged ? previousEnd-originalStart : hours*3600000;
+        if ((!unchanged&&!isValidQuarterHour(hours)) || !Number.isFinite(duration) || duration<=0 || duration>86400000) return {error:'Durée invalide.'};
+        const reason = String(draft.reason??'').trim();
+        if(reason.length<3) return {error:'Indiquez un motif de correction (3 caractères minimum).'};
+        const assignmentChanged = String(draft.siteId??'')!==String(session.site_id??'') || String(draft.taskId??'')!==String(session.section_id??'');
+        const assignment = assignmentChanged ? prepareSessionCorrection(session,{...draft,date:undefined,hours:currentDuration(session)},sites,tasks) : {updates:{}};
+        if(assignment.error) return assignment;
+        return {updates:{...assignment.updates,corrected_start_at:start.toISOString(),corrected_end_at:new Date(start.getTime()+duration).toISOString(),correction_reason:reason,approved:false}};
+    }
     const reason = String(draft.reason ?? '').trim();
     const siteChanged = String(draft.siteId ?? '') !== String(session.site_id ?? '');
     const taskChanged = String(draft.taskId ?? '') !== String(session.section_id ?? '');
