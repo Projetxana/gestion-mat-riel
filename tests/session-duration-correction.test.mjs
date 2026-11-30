@@ -75,3 +75,22 @@ test('rejects mismatched task, archived destination and missing reason', () => {
     assert.match(prepareSessionCorrection(original,{...draft,reason:''},sites,tasks).error,/motif/);
     assert.match(prepareSessionCorrection({...original,punch_end_at:null},draft,sites,tasks).error,/Terminez/);
 });
+
+test('date correction moves effective start and end while preserving original duration',()=>{
+ const result=prepareSessionCorrection(original,{...draft,siteId:'12',taskId:'138',date:'2026-11-23'},sites,tasks);
+ assert.equal(result.error,undefined);
+ assert.equal(result.updates.corrected_start_at,'2026-11-23T13:00:00.000Z');
+ assert.equal(result.updates.corrected_end_at,'2026-11-23T21:00:00.000Z');
+ assert.equal(result.updates.approved,false);
+ assert.equal(original.punch_start_at,'2026-11-16T08:00:00-05:00');
+});
+test('date and assignment correction together, with changed duration',()=>{
+ const result=prepareSessionCorrection(original,{...draft,date:'2026-11-23',hours:'7:15'},sites,tasks);
+ assert.equal(result.updates.site_id,13);
+ assert.equal(result.updates.section_id,140);
+ assert.equal(result.updates.corrected_end_at,'2026-11-23T20:15:00.000Z');
+});
+test('date correction rejects impossible dates and open sessions',()=>{
+ assert.ok(prepareSessionCorrection(original,{...draft,date:'2026-02-30'},sites,tasks).error);
+ assert.ok(prepareSessionCorrection({...original,punch_end_at:null},{...draft,date:'2026-11-23'},sites,tasks).error);
+});
