@@ -4,7 +4,7 @@ import { Link, Navigate } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
 import { useAppContext } from '../context/AppContext';
 import { groupSessionsByEmployee, formatDuration } from '../utils/weeklyApproval';
-import { originalDuration, currentDuration, prepareSessionCorrection } from '../utils/sessionDurationCorrection';
+import { originalDuration, currentDuration, prepareSessionCorrection, localSessionDate } from '../utils/sessionDurationCorrection';
 import { parseLocalizedHours, isValidQuarterHour, formatHoursHHMM, normalizeHoursInput } from '../utils/quarterHours';
 
 const mondayOf = (date) => {
@@ -127,6 +127,7 @@ export default function ValidationPage() {
         setEditingId(session.id);
         setDraft({
             hours: currentDuration(session),
+            date: localSessionDate(effectiveStart(session)),
             siteId: String(session.site_id ?? ''),
             taskId: String(session.section_id ?? ''),
             reason: '',
@@ -146,17 +147,20 @@ export default function ValidationPage() {
         }
         setBusyId(session.id);
         const updates = prepared.updates;
-        const { data, error: saveError } = await supabase.from('time_sessions')
-            .update(updates)
-            .eq('id', session.id)
-            .eq('company_id', currentCompanyId)
-            .select('*');
+        let query = supabase.from('time_sessions').update(updates).eq('id', session.id).eq('company_id', currentCompanyId);
+        for (const field of ['punch_start_at','punch_end_at','corrected_start_at','corrected_end_at','site_id','section_id','approved','correction_reason']) {
+            query = session[field] == null ? query.is(field,null) : query.eq(field,session[field]);
+        }
+        const { data, error: saveError } = await query.select('*');
         setBusyId(null);
         if (saveError || data?.length !== 1) {
             setError(saveError?.message || 'Correction non confirmée : aucune ligne modifiée.');
             return;
         }
         refreshRow(data[0]);
+        const correctedWeek = mondayOf(effectiveStart(data[0]));
+        if (correctedWeek.getTime() !== week.getTime()) setWeek(correctedWeek);
+        else await loadSessions();
         setEditingId(null);
         setDraft(null);
         setMessage('Correction enregistrée, pointage placé en attente de validation.');
@@ -413,8 +417,9 @@ export default function ValidationPage() {
 
                             {isEditing && <div className="border-t border-slate-700 pt-4 space-y-3">
                                 <p className="text-sm text-slate-300">
-                                    Corrige la durée, le chantier ou la tâche. La date et l’employé restent inchangés. Le pointage sera à nouveau soumis à validation.
+                                    Corrige la date, la durée, le chantier ou la tâche. L’employé et les pointages originaux restent inchangés. Le pointage sera à nouveau soumis à validation.
                                 </p>
+                                <label className="text-sm flex flex-col gap-1">Date de travail<input type="date" value={draft.date} max={localSessionDate(new Date())} disabled={busyId != null} onChange={e=>setDraft(previous=>({...previous,date:e.target.value}))} className="min-h-11 rounded-lg bg-slate-950 border border-slate-600 p-2 text-white"/></label>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                     <label className="text-sm flex flex-col gap-1">Chantier
                                         <select value={draft.siteId} disabled={busyId != null}
@@ -486,6 +491,7 @@ export default function ValidationPage() {
                                     {audit.map(entry => <p key={entry.id} className="text-xs text-slate-400 py-1">
                                         {displayDate(entry.created_at)} · {entry.action === 'corrected' ? 'Correction' : entry.action === 'approved' ? 'Validation' : 'Retour en attente'}
                                         {entry.reason ? ` — ${entry.reason}` : ''}
+                                        {entry.before_values && entry.after_values && localSessionDate(entry.before_values.corrected_start_at || entry.before_values.punch_start_at) !== localSessionDate(entry.after_values.corrected_start_at || entry.after_values.punch_start_at) && <span className="block">Date : {displayDate(entry.before_values.corrected_start_at || entry.before_values.punch_start_at)} → {displayDate(entry.after_values.corrected_start_at || entry.after_values.punch_start_at)}</span>}
                                         {entry.before_values && entry.after_values && (String(entry.before_values.site_id) !== String(entry.after_values.site_id) || String(entry.before_values.section_id) !== String(entry.after_values.section_id)) && <span className="block">{siteName(entry.before_values.site_id)} · {taskName(entry.before_values.section_id)} → {siteName(entry.after_values.site_id)} · {taskName(entry.after_values.section_id)}</span>}
                                     </p>)}
                                 </div>}
