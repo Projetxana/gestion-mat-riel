@@ -5,7 +5,7 @@ DECLARE v_start timestamptz; v_end timestamptz;
 BEGIN
  IF auth.uid() IS NULL OR NOT public.bt_stage2_is_admin(p_company_id) THEN RAISE EXCEPTION 'Accès administrateur requis.' USING ERRCODE='42501'; END IF;
  IF NOT EXISTS (SELECT 1 FROM public.company_users m WHERE m.company_id=p_company_id AND m.user_id=p_employee_id AND m.role='member') THEN RAISE EXCEPTION 'Employé hors entreprise.' USING ERRCODE='42501'; END IF;
- IF NOT EXISTS (SELECT 1 FROM public.sites s JOIN public.project_tasks t ON t.project_id=s.id WHERE s.company_id=p_company_id AND s.id=p_site_id AND t.id=p_section_id AND lower(coalesce(s.status,'')) NOT IN ('archived','deleted','inactive') AND t.is_active IS DISTINCT FROM false) THEN RAISE EXCEPTION 'Chantier ou tâche invalide.' USING ERRCODE='22023'; END IF;
+ IF NOT EXISTS (SELECT 1 FROM public.sites s JOIN public.project_tasks t ON t.project_id=s.id WHERE s.company_id=p_company_id AND s.id=p_site_id AND t.id=p_section_id AND lower(coalesce(s.status,'')) NOT IN ('archived','deleted','inactive')) THEN RAISE EXCEPTION 'Chantier ou tâche invalide.' USING ERRCODE='22023'; END IF;
  IF p_work_date IS NULL OR p_work_date>(now() AT TIME ZONE 'America/Toronto')::date OR p_minutes IS NULL OR p_minutes NOT BETWEEN 15 AND 1440 OR p_minutes%15<>0 THEN RAISE EXCEPTION 'Date ou durée invalide.' USING ERRCODE='22023'; END IF;
  v_start := (p_work_date + time '08:00') AT TIME ZONE 'America/Toronto';
  v_end := v_start + make_interval(mins=>p_minutes);
