@@ -1,7 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { useAppContext } from '../../context/AppContext';
 import AdminManualHours from '../../components/AdminManualHours';
 import { Link } from 'react-router-dom';
+import { supabase } from '../../supabaseClient';
+import { buildWeeklyHoursExport, createWeeklyHoursWorkbook } from '../../utils/weeklyHoursExport';
 import { summarizeAdminHours } from '../../utils/adminHoursSummary';
 
 const localDate = (date) => {
@@ -18,13 +20,15 @@ const mondayOf = (date) => {
     return d;
 };
 export default function AdminHoursView() {
-    const { currentUser, currentCompanyId, users, sites, timeSessions } = useAppContext();
+    const { currentUser, currentCompanyId, users, sites, projectTasks, timeSessions, companyRoleLoading } = useAppContext();
     const [week, setWeek] = useState(() => mondayOf(new Date()));
     const end = new Date(week);
     end.setDate(end.getDate() + 7);
     const [groupBy, setGroupBy] = useState('site');
     const [adding,setAdding]=useState(false);
     const [notice,setNotice]=useState('');
+    const [exporting,setExporting]=useState(false);
+    const exportLock=useRef(false);
     const summary = useMemo(() => summarizeAdminHours({
         sessions: timeSessions || [], users: users || [], sites: sites || [],
         companyId: currentUser?.role === 'admin' ? currentCompanyId : null,
@@ -43,23 +47,38 @@ export default function AdminHoursView() {
     const headers = groupBy === 'site' ? ['Chantier', 'Employé', 'Heures'] : ['Employé', 'Chantier', 'Heures'];
     const reportCells = row => groupBy === 'site' ? [row.site,row.employee] : [row.employee,row.site];
     const exportExcel = async () => {
-        if (!currentCompanyId || currentUser?.role !== 'admin' || !reportRows.length) return;
+        if (!currentCompanyId || currentUser?.role !== 'admin' || companyRoleLoading || exportLock.current) return;
+        exportLock.current=true;setExporting(true);
         try {
-            const XLSX = await import('xlsx');
-            const workbook = XLSX.utils.book_new();
-            const sheetData = [
-                ['Rapport provisoire - ' + reportTitle],
-                headers,
-                ...reportRows.map(r => [...reportCells(r), Number(r.hours.toFixed(4))]),
-                ['TOTAL', '', Number(summary.total.toFixed(4))],
-            ];
-            const sheet = XLSX.utils.aoa_to_sheet(sheetData);
-            sheet['!cols'] = [{ wch: 32 }, { wch: 42 }, { wch: 16 }];
-            XLSX.utils.book_append_sheet(workbook, sheet, 'Heures semaine');
-            XLSX.writeFile(workbook, `buildtrack-heures-${localDate(week)}.xlsx`);
+            // Reload the selected week, rather than relying on cached sessions
+            // or the current grouping. Paginate by stable primary key.
+            const sessions=[];
+            let cursor=null;
+            for (;;) {
+                let query=supabase.rpc('bt_review_week_sessions',{
+                    p_company_id:currentCompanyId,p_week_start:week.toISOString(),p_week_end:end.toISOString(),
+                }).order('id',{ascending:true}).limit(500);
+                if(cursor!==null)query=query.gt('id',cursor);
+                const {data,error}=await query;
+                if(error)throw new Error(error.message);
+                if(!Array.isArray(data))throw new Error('Réponse du serveur invalide.');
+                if(!data.length)break;
+                sessions.push(...data);
+                const next=data[data.length-1].id;
+                if(next==null||String(next)===String(cursor))throw new Error('Export incomplet : actualisez avant de réessayer.');
+                cursor=next;
+            }
+            const report=buildWeeklyHoursExport({sessions,users:users||[],sites:sites||[],tasks:projectTasks||[],
+                companyId:currentCompanyId,weekStart:week,weekEnd:end});
+            if(!report.details.length){alert('Aucune saisie terminée pour cette semaine.');return;}
+            const XLSX=await import('xlsx');
+            const workbook=createWeeklyHoursWorkbook(XLSX,report,'Rapport provisoire - '+reportTitle);
+            XLSX.writeFile(workbook,`buildtrack-heures-detail-${localDate(week)}.xlsx`);
         } catch (error) {
-            console.error('Excel export failed', error);
-            alert('Impossible de créer le fichier Excel sur cet appareil.');
+            console.error('Excel export failed',error);
+            alert('Impossible de créer le fichier Excel complet. Actualisez et réessayez.');
+        } finally {
+            exportLock.current=false;setExporting(false);
         }
     };
     const exportPrintPdf = () => {
@@ -107,7 +126,7 @@ export default function AdminHoursView() {
             </div>
             <div className="rounded-xl bg-slate-800 p-4"><span className="text-slate-300">Total de la semaine</span><p className="text-3xl font-bold">{number(summary.total)} h</p></div>
             <div className="flex flex-wrap gap-2">
-                <button type="button" disabled={!rows.length || !currentCompanyId} onClick={exportExcel} className="rounded-lg bg-emerald-700 px-4 py-2 font-semibold text-white disabled:opacity-40">Exporter Excel (.xlsx)</button>
+                <button type="button" disabled={exporting || !currentCompanyId || companyRoleLoading} onClick={exportExcel} className="rounded-lg bg-emerald-700 px-4 py-2 font-semibold text-white disabled:opacity-40">{exporting ? "Export en cours…" : "Exporter Excel détaillé (.xlsx)"}</button>
                 <button type="button" disabled={!rows.length || !currentCompanyId} onClick={exportPrintPdf} className="rounded-lg bg-slate-700 px-4 py-2 font-semibold text-white disabled:opacity-40">Imprimer / PDF</button>
             </div>
             <div role="group" aria-label="Regroupement des heures" className="grid grid-cols-2 gap-1 rounded-xl bg-slate-800 p-1">
