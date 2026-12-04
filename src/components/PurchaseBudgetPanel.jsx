@@ -1,3 +1,6 @@
+import {initialPurchaseReferences,summarizePriceComparison} from '../utils/purchaseDashboard';
+import { buildPurchaseItemsView } from '../utils/purchaseItemsView';
+import PurchaseDashboardSummary from './PurchaseDashboardSummary';
 import UnifiedPurchaseInbox from './UnifiedPurchaseInbox';
 import { commitUnifiedPurchase } from '../utils/unifiedPurchaseCommit';
 import { activeUnifiedPriceReferences } from '../utils/unifiedPriceComparison';
@@ -60,7 +63,10 @@ export default function PurchaseBudgetPanel({ site, onPurchasesChanged }) {
     const [orderLines, setOrderLines] = useState([]);
     const [purchaseLinks, setPurchaseLinks] = useState([]);
     const [linkingEnabled, setLinkingEnabled] = useState(true);
-    const [tab, setTab] = useState('budget');
+    const [tab, setTab] = useState('overview');
+    const [quantityFilter,setQuantityFilter] = useState('all');
+    const [priceFilter,setPriceFilter] = useState('all');
+    const [dataReady,setDataReady] = useState(false);
     const [busy, setBusy] = useState(false);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
@@ -84,6 +90,7 @@ export default function PurchaseBudgetPanel({ site, onPurchasesChanged }) {
     const refresh = useCallback(async () => {
         if (!site?.id || !currentCompanyId || !isAdmin || !isCorrectTenant) return;
         setLoading(true);
+        setDataReady(false);
         setError('');
         try {
             const conditions = ['company_id', 'site_id'];
@@ -101,12 +108,12 @@ export default function PurchaseBudgetPanel({ site, onPurchasesChanged }) {
                 purchaseQueryPages(selectProject('bt_purchase_orders', 'id, po_number, supplier, supplier_order_number, document_kind, shipping_project_name, created_at, order_date').order('created_at', { ascending: false }).order('id')),
                 purchaseQueryPages(selectProject('bt_purchase_order_lines', '*').order('id')),
                 purchaseQueryPages(selectProject('bt_purchase_line_links', 'order_line_id, budget_line_id, disposition').order('order_line_id')),
-                selectProject('bt_supplier_price_quotes',
+                purchaseQueryPages(selectProject('bt_supplier_price_quotes',
                     'id, supplier, quote_number, quote_date, source_name, file_sha256, line_count, total_amount, created_at')
-                    .order('created_at', { ascending: false }),
-                selectProject('bt_supplier_price_lines',
-                    'id, quote_id, item_code, customer_alias, description, unit, quantity, unit_cost, amount'),
-                selectProject('bt_supplier_price_line_links', 'order_line_id, quote_line_id'),
+                    .order('created_at', { ascending: false }).order('id')),
+                purchaseQueryPages(selectProject('bt_supplier_price_lines',
+                    'id, quote_id, item_code, customer_alias, description, unit, quantity, unit_cost, amount').order('id')),
+                purchaseQueryPages(selectProject('bt_supplier_price_line_links', 'order_line_id, quote_line_id').order('order_line_id')),
                 purchaseQueryPages(selectProject('bt_purchase_documents',
                     'id, source_kind, source_id, file_name, storage_path, uploaded_at').order('id')),
                 purchaseQueryPages(selectProject('bt_purchase_inbox',
@@ -134,6 +141,7 @@ export default function PurchaseBudgetPanel({ site, onPurchasesChanged }) {
             setInboxHistory(inboxResult.error ? null : (inboxResult.data || []));
             setInboxPending(pendingResult.error ? [] : (pendingResult.data || []));
             setPurchaseDocuments(documentsResult.error?[]:(documentsResult.data||[]));
+            setDataReady(true);
         } catch (e) {
             setError(e.code === '42P01'
                 ? 'Les tables du module Achats ne sont pas encore activées dans Supabase.'
@@ -158,6 +166,18 @@ export default function PurchaseBudgetPanel({ site, onPurchasesChanged }) {
     const totals = useMemo(() => calculatePurchaseBudget(budgetLines, orderLines), [budgetLines, orderLines]);
     const shippingCheck = shippingProjectVerification(order.shippingProject, site?.name, pendingOrder?.siteConfirmed ? site.name : (pendingOrder?.review?.siteConfirmation || ''));
     const comparisons = useMemo(() => comparePurchaseItems(budgetLines, orderLines, purchaseLinks), [budgetLines, orderLines, purchaseLinks]);
+    const itemsView=useMemo(()=>buildPurchaseItemsView(budgetLines,comparisons),[budgetLines,comparisons]);
+    const priceComparison=useMemo(()=>compareSupplierPrices({
+        quotes:activeReferences.quotes,quoteLines:activeReferences.quoteLines,orders,orderLines,links:priceLinks,
+    }),[activeReferences,orders,orderLines,priceLinks]);
+    const initialReferences=useMemo(()=>initialPurchaseReferences({site,history:inboxHistory||[],quotes:priceQuotes,quoteLines:priceQuoteLines}),[site,inboxHistory,priceQuotes,priceQuoteLines]);
+    const initialComparison=useMemo(()=>summarizePriceComparison({...initialReferences,orders,orderLines,links:priceLinks}),[initialReferences,orders,orderLines,priceLinks]);
+    const navigateTo=(next,filter='all')=>{
+        if(next==='budget')setQuantityFilter(filter);
+        if(next==='prices')setPriceFilter(filter);
+        setTab(next);
+        document.getElementById('purchases-title')?.scrollIntoView({block:'start'});
+    };
     const pendingPriceComparison=useMemo(()=>pendingOrder && pendingOrder.kind !== 'credit' ? compareSupplierPrices({
         quotes:priceQuotes,quoteLines:priceQuoteLines,
         orders:[{id:'pending',supplier:order.supplier,po_number:order.poNumber}],
@@ -355,11 +375,11 @@ export default function PurchaseBudgetPanel({ site, onPurchasesChanged }) {
 
     if (!site || !isAdmin || !isCorrectTenant) return null;
     return (
-        <section className="glass-panel mb-8 p-4 sm:p-6 text-slate-100" aria-labelledby="purchases-title">
+        <section className="mx-auto max-w-7xl space-y-4 text-slate-100" aria-labelledby="purchases-title">
             <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
                 <div>
-                    <h2 id="purchases-title" className="text-xl font-bold">Achats · Suivi budgétaire</h2>
-                    <p className="text-sm text-slate-400">Engagements hors taxes · Aucun traitement de factures</p>
+                    <h2 id="purchases-title" className="text-xl font-bold">Pilotage des achats</h2>
+                    <p className="text-sm text-slate-400">Engagements hors taxes · Commandes et avoirs</p>
                 </div>
                 <button type="button" onClick={() => setReloadIndex(value => value + 1)}
                     disabled={busy || loading} aria-label="Actualiser les achats"
@@ -368,19 +388,31 @@ export default function PurchaseBudgetPanel({ site, onPurchasesChanged }) {
                 </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-5">
-                {[
-                    { label: 'Budget matériel actualisé', value: budget ? money(totals.initial) : 'Non importé' },
-                    { label: 'Commandes engagées', value: money(totals.committed) },
-                    { label: 'Solde non engagé', value: budget ? money(totals.uncommitted) : '—' },
-                ].map(item => (
-                    <div key={item.label} className="rounded-xl bg-slate-800 p-3 border border-slate-700 min-w-0">
-                        <p className="text-xs text-slate-400">{item.label}</p>
-                        <p className="text-lg font-bold tabular-nums break-words">{item.value}</p>
-                    </div>
-                ))}
+            <div className="z-10 space-y-3 bg-slate-900 pb-2 lg:sticky lg:top-0">
+                <div className="grid grid-cols-3 gap-2 sm:gap-3">
+                    {[
+                        {label:'Budget matériel',value:dataReady&&budget?money(totals.initial):'—',color:'text-slate-100'},
+                        {label:'Commandes engagées',value:dataReady?money(totals.committed):'—',color:'text-blue-200'},
+                        {label:'Solde non engagé',value:dataReady&&budget?money(totals.uncommitted):'—',color:totals.uncommitted<0?'text-red-200':'text-emerald-200'},
+                    ].map(item=>(
+                        <div key={item.label} className="min-w-0 rounded-xl border border-slate-700 bg-slate-800 p-2 sm:p-4">
+                            <p className="min-h-8 text-xs text-slate-300 sm:min-h-0 sm:text-sm">{item.label}</p>
+                            <p className={'break-words text-sm font-bold tabular-nums sm:text-2xl '+item.color}>{item.value}</p>
+                        </div>
+                    ))}
+                </div>
+                {dataReady&&budget&&totals.initial>0&&<div className="space-y-1">
+                    <div className="flex justify-between text-xs text-slate-300"><span>Budget engagé</span><strong>{(totals.committed/totals.initial*100).toLocaleString('fr-CA',{maximumFractionDigits:1})} %</strong></div>
+                    <progress aria-label="Part du budget engagée" max={totals.initial} value={Math.max(0,Math.min(totals.initial,totals.committed))} className="h-2 w-full accent-blue-400"/>
+                </div>}
+                <p className="text-xs text-slate-400">Le solde non engagé n’est pas une économie finale.</p>
+                <nav aria-label="Sections des achats" className="grid grid-cols-2 gap-1 rounded-xl border border-slate-700 bg-slate-950/50 p-1 sm:grid-cols-4">
+                    {[['overview','Synthèse'],['budget','Budget'],['orders','Commandes'],['prices','Contrôle des prix']].map(([key,label])=>(
+                        <button key={key} type="button" aria-pressed={tab===key} onClick={()=>navigateTo(key)}
+                            className={'min-h-11 rounded-lg px-2 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-400 '+(tab===key?'bg-blue-800 text-white':'text-slate-300 hover:bg-slate-800')}>{label}</button>
+                    ))}
+                </nav>
             </div>
-            <p className="mb-4 text-xs text-slate-400">Le solde non engagé n’est pas une économie ni une prévision finale : il reste des articles à commander.</p>
             {loading && <p role="status" className="mb-3 text-sm text-blue-200">Actualisation…</p>}
             {error && <p role="alert" className="mb-3 rounded-lg border border-red-700 bg-red-950/40 p-3 text-sm text-red-200">{error}</p>}
             {notice && <p role="status" className="mb-3 rounded-lg border border-emerald-700 bg-emerald-950/40 p-3 text-sm text-emerald-200">{notice}</p>}
@@ -394,39 +426,59 @@ export default function PurchaseBudgetPanel({ site, onPurchasesChanged }) {
                 </div>
             )}
 
-            {unified && <UnifiedPurchaseInbox site={site} commitDocument={commitUnifiedPurchase}
-                history={inboxHistory} pending={inboxPending} onSaved={async () => { await refresh(); onPurchasesChanged?.(); }} />}
-            <SupplierPriceAlertsPanel site={site} companyId={currentCompanyId}
-                quotes={activeReferences.quotes} quoteLines={activeReferences.quoteLines} orders={orders}
-                orderLines={orderLines} links={priceLinks} enabled={priceReferenceEnabled}
-                onUpdated={refresh}/>
-            <div className="flex gap-2 border-b border-slate-700 mb-4" role="tablist" aria-label="Suivi des achats">
-                {[['budget','Budget'],['orders','Commandes']].map(([key,label]) => (
-                    <button key={key} type="button" role="tab" aria-selected={tab === key}
-                        onClick={() => { setTab(key); setError(''); }}
-                        className={`min-h-11 px-3 text-sm font-semibold border-b-2 ${tab === key ? 'border-blue-400 text-blue-200' : 'border-transparent text-slate-400'}`}>
-                        {label}
-                    </button>
-                ))}
-            </div>
-
-            {tab === 'budget' && (
-                <div role="tabpanel" className="space-y-3">
+            {unified && <details className="rounded-xl border border-slate-700 p-3">
+                <summary className="cursor-pointer min-h-11 font-semibold text-blue-200">Importer des documents fournisseurs {inboxPending.length>0?' · '+inboxPending.length+' à reprendre':''}</summary>
+                <UnifiedPurchaseInbox site={site} commitDocument={commitUnifiedPurchase}
+                    history={inboxHistory} pending={inboxPending} onSaved={async () => { await refresh(); onPurchasesChanged?.(); }} />
+            </details>}
+            {tab==='overview'&&<PurchaseDashboardSummary key={String(currentCompanyId)+':'+String(site.id)}
+                ready={dataReady} budget={budget} totals={totals} itemsView={itemsView} priceComparison={priceComparison}
+                priceEnabled={priceReferenceEnabled} initialComparison={initialComparison} initialReferences={initialReferences.quotes} references={activeReferences.quotes} orders={orders} orderTotals={orderTotals}
+                onNavigate={navigateTo}/>}
+            {tab==='prices'&&dataReady&&<div className="space-y-3">
+                <section className="space-y-2 rounded-xl border border-slate-700 bg-slate-800/60 p-4">
+                    <h3 className="font-semibold">Écart par rapport à la soumission initiale</h3>
+                    {initialReferences.quotes.length===0?<p className="text-sm text-slate-300">Soumission initiale non identifiée avec certitude. Les références actives sont disponibles ci-dessous.</p>:<>
+                        <p className="text-xs text-slate-300">{initialReferences.quotes.map(q=>q.supplier+' · '+q.quote_number).join(' ; ')} · {initialComparison.comparableCount} / {initialComparison.lines.length} lignes comparables.</p>
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                            <div><p className="text-xs text-slate-300">Surcoût HT</p><strong className="text-lg">{initialComparison.comparableCount?money(initialComparison.impact):'—'}</strong></div>
+                            <div><p className="text-xs text-slate-300">Économies HT</p><strong className="text-lg">{initialComparison.comparableCount?money(initialComparison.savings):'—'}</strong></div>
+                            <div><p className="text-xs text-slate-300">Impact net HT</p><strong className="text-lg">{initialComparison.comparableCount?money(initialComparison.netImpact):'—'}</strong></div>
+                        </div>
+                        {initialComparison.comparableCount>0&&<details className="rounded-lg border border-slate-600 p-3">
+                            <summary className="min-h-11 cursor-pointer text-sm font-semibold">Détail des écarts avec la soumission initiale</summary>
+                            <div className="overflow-x-auto"><table className="w-full min-w-[580px] text-left text-sm">
+                                <thead><tr>{['Article / PO','Prix initial','Prix acheté','Qté','Écart HT'].map(label=><th scope="col" key={label} className="p-2">{label}</th>)}</tr></thead>
+                                <tbody>{initialComparison.lines.filter(row=>['above','below','ok'].includes(row.status)).map(row=><tr key={row.id} className="border-t border-slate-700">
+                                    <td className="p-2">{row.item_code} · PO {row.poNumber}</td><td className="p-2">{Number(row.referenceUnitCost).toLocaleString('fr-CA',{minimumFractionDigits:2,maximumFractionDigits:4})} $</td><td className="p-2">{Number(row.unit_cost).toLocaleString('fr-CA',{minimumFractionDigits:2,maximumFractionDigits:4})} $</td><td className="p-2">{row.quantity} {row.unit}</td><td className="p-2">{money(Math.round(row.deltaPerUnit*Number(row.quantity)*100)/100)}</td>
+                                </tr>)}</tbody>
+                            </table></div>
+                        </details>}
+                        <p className="text-xs text-slate-300">Référence initiale vérifiée ou récupérée à l’identique. Comparaison historique à cette base fixe, pas au tarif contractuel applicable à la date de chaque commande. Avoirs exclus.</p>
+                    </>}
+                </section>
+                <SupplierPriceAlertsPanel key={priceFilter} initialFilter={priceFilter} site={site} companyId={currentCompanyId}
+                    quotes={activeReferences.quotes} quoteLines={activeReferences.quoteLines} orders={orders}
+                    orderLines={orderLines} links={priceLinks} enabled={priceReferenceEnabled} onUpdated={refresh}/>
+                {!priceReferenceEnabled&&<p className="rounded-lg border border-amber-700 p-3 text-amber-200">Contrôle des prix indisponible.</p>}
+                <SupplierPriceReferencePanel site={site} companyId={currentCompanyId}
+                                 quotes={priceQuotes} quoteLines={priceQuoteLines}
+                                 enabled={priceReferenceEnabled} hideImport={unified}
+                                 documents={quoteArchive} archiveEnabled={archiveEnabled}
+                                 onSaved={async()=>{await refresh();onPurchasesChanged?.();}}/>
+            </div>}
+            {tab === 'budget' && dataReady && (
+                <div className="space-y-3">
                     {budget ? (
                         <>
                             <p className="flex items-center gap-2 text-emerald-300 text-sm"><CheckCircle2 size={16}/>
                                 Budget actif · {budgetLines.length} article(s) (estimation de base + avenants éventuels)
                              </p>
-                             <SupplierPriceReferencePanel site={site} companyId={currentCompanyId}
-                                 quotes={priceQuotes} quoteLines={priceQuoteLines}
-                                 enabled={priceReferenceEnabled} hideImport={unified}
-                                 documents={quoteArchive} archiveEnabled={archiveEnabled}
-                                 onSaved={async()=>{await refresh();onPurchasesChanged?.();}}/>
                              <PurchaseBudgetRevisions site={site} companyId={currentCompanyId} hideImport={unified}
                                 budget={budget} budgetLines={budgetLines} revisions={budgetRevisions}
                                 onSaved={async()=>{await refresh();onPurchasesChanged?.();}}/>
-                            <PurchaseItemsOverview
-                                budgetLines={budgetLines}
+                            <PurchaseItemsOverview key={quantityFilter} initialFilter={quantityFilter}
+                                 budgetLines={budgetLines}
                                 comparisons={comparisons}
                             />
                             {!quoteBasedBudget&&orderLines.length>0&&(
@@ -472,7 +524,7 @@ export default function PurchaseBudgetPanel({ site, onPurchasesChanged }) {
                     )}
                 </div>
             )}
-            {tab === 'orders' && (
+            {tab === 'orders' && dataReady && (
                 <div role="tabpanel" className="space-y-3">
                     {!unified && <>
                     <p className="text-sm text-slate-300">
@@ -510,7 +562,7 @@ export default function PurchaseBudgetPanel({ site, onPurchasesChanged }) {
                                     <p className="font-semibold">Vérification des prix avant engagement</p>
                                     {!supplierHasQuote&&<p className="text-amber-200 text-xs">
                                         Aucune soumission de référence active pour {order.supplier||'ce fournisseur'}.
-                                        Importez-la dans Budget pour contrôler les prix.
+                                        Importez-la dans Contrôle des prix pour contrôler les prix.
                                     </p>}
                                     {pendingPriceComparison.overpriceCount>0&&<div role="alert"
                                         className="text-red-200 text-xs space-y-1">
@@ -561,7 +613,7 @@ export default function PurchaseBudgetPanel({ site, onPurchasesChanged }) {
                         <h3 className="font-semibold flex items-center gap-2"><Package size={17}/> Commandes et avoirs enregistrés ({orders.length})</h3>
                         {!orders.length && <p className="text-sm text-slate-400">Aucune commande à ce jour.</p>}
                         {groupPurchaseDocuments(orders,orderLines).map(group => (
-                          <details key={group.key} open className="rounded-xl border border-slate-700 p-3 space-y-2">
+                          <details key={group.key} className="rounded-xl border border-slate-700 p-3 space-y-2">
                             <summary className="cursor-pointer font-semibold">{group.supplier} · PO {group.po_number} · {group.documents.length} document(s) · {money(group.total)}</summary>
                             {group.documents.map(item => (
                             <PurchasePdfCard key={item.id}

@@ -23,9 +23,9 @@ const Cell=({label,children})=><div className="min-w-0">
  <p className="text-sm font-medium tabular-nums break-words">{children}</p>
 </div>;
 
-export default function PurchaseItemsOverview({budgetLines=[],comparisons}){
+export default function PurchaseItemsOverview({budgetLines=[],comparisons,initialFilter='all'}){
  const [query,setQuery]=useState('');
- const [filter,setFilter]=useState('all');
+ const [filter,setFilter]=useState(initialFilter);
  const [visible,setVisible]=useState(20);
  const view=useMemo(()=>buildPurchaseItemsView(budgetLines,comparisons),
   [budgetLines,comparisons]);
@@ -42,7 +42,7 @@ export default function PurchaseItemsOverview({budgetLines=[],comparisons}){
   <div className="space-y-1">
    <h3 className="text-base font-semibold">Articles prévus et achats</h3>
    <p className="text-xs text-slate-300">
-    Les montants prévus viennent de la soumission de référence.
+    Les montants prévus viennent du budget matériel actualisé.
     Les quantités et coûts commandés correspondent uniquement aux références
     identifiées dans les confirmations. Tous les autres achats sont quand même
     inclus dans les dépenses globales du chantier.
