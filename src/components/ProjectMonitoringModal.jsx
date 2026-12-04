@@ -435,6 +435,7 @@ const ProjectMonitoringModal = ({ onClose }) => {
                 <ProjectDetailModal
                     title={detailView === 'ipmo' ? 'Détail avancement / IPMO' : 'Détail des achats'}
                     siteName={selectedSite.name}
+                    fullScreen={detailView === 'achats'}
                     onClose={closeDetail}>
                     {detailView === 'ipmo' ? (
                         canReadReports
