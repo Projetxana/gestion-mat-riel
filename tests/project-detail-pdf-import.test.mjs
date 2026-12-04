@@ -37,7 +37,9 @@ test('both tabs provide a PDF import and still preserve Excel/CSV fallback',()=>
 });
 test('order creation requires an imported PDF and explicit validation of uncertain fields',()=>{
  const panel=read('components/PurchaseBudgetPanel.jsx');
- const orderTab=panel.split("{tab === 'orders' && (")[1].split("        </section>")[0];
+ const orderView=panel.match(/\{tab === 'orders' && dataReady && \(/);
+ assert.ok(orderView,'The order view must be gated by loaded financial data');
+ const orderTab=panel.slice(orderView.index).split("        </section>")[0];
  assert.ok(orderTab.includes('Importer une confirmation ou un avoir PDF'));
  assert.ok(!orderTab.includes('Importer les lignes de commande Excel / CSV'));
  assert.ok(!orderTab.includes('N° PO client'));
