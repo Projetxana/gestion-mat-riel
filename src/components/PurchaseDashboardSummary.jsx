@@ -4,7 +4,7 @@ const money=n=>new Intl.NumberFormat('fr-CA',{style:'currency',currency:'CAD'}).
 const comparableStatuses=new Set(['ok','above','below']);
 const Card=({children})=><section className="rounded-xl border border-slate-700 bg-slate-800/60 p-4 space-y-3">{children}</section>;
 const Jump=({label,detail,value,onClick})=><button type="button" onClick={onClick} className="flex w-full items-center gap-3 rounded-lg border border-slate-700 p-3 text-left hover:bg-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-400"><span className="min-w-0 flex-1"><strong className="block text-sm">{label}</strong><span className="block text-xs text-slate-300">{detail}</span></span><strong className="shrink-0 text-sm tabular-nums">{value}</strong><ChevronRight size={16} aria-hidden="true"/></button>;
-export default function PurchaseDashboardSummary({ready,budget,totals,itemsView,priceComparison,priceEnabled,references,orders,orderTotals,onNavigate}){
+export default function PurchaseDashboardSummary({ready,budget,totals,itemsView,priceComparison,priceEnabled,initialComparison,initialReferences,references,orders,orderTotals,onNavigate}){
  const [remaining,setRemaining]=useState('');
  if(!ready)return <p role="status" className="text-sm text-slate-300">Données en attente de chargement ou indisponibles.</p>;
  const comparable=priceComparison.lines.filter(row=>comparableStatuses.has(row.status));
@@ -27,6 +27,10 @@ export default function PurchaseDashboardSummary({ready,budget,totals,itemsView,
    </div>
    <p className="text-xs text-slate-300">Comparaison aux références actives{priceEnabled?' · '+unpriced+' ligne(s) non comparables':''}. Les avoirs ne sont pas inclus dans les écarts de prix.</p>
    {priceEnabled&&references.length>0&&<p className="text-xs text-slate-300">{references.map(q=>q.supplier+' · '+(q.quote_number||'Référence active')).join(' ; ')}</p>}
+   <div className="rounded-lg border border-slate-700 p-3 space-y-1">
+    <p className="font-semibold text-sm">Comparaison avec la soumission initiale</p>
+    {priceEnabled&&initialReferences.length>0?<><p className="text-xs text-slate-300">{initialComparison.comparableCount} / {initialComparison.lines.length} lignes comparables</p><p className="text-sm">Surcoûts : <strong>{initialComparison.comparableCount?money(initialComparison.impact):'—'}</strong> · Économies : <strong>{initialComparison.comparableCount?money(initialComparison.savings):'—'}</strong></p></>:<p className="text-xs text-slate-300">Référence initiale non identifiée avec certitude.</p>}
+   </div>
    <Jump label="Voir le contrôle des prix" detail="Prix unitaires et références fournisseurs" value={known?String(priceComparison.overpriceCount)+' hausse(s)':'—'} onClick={()=>onNavigate('prices')}/>
   </Card>
   <Card>
