@@ -53,3 +53,30 @@ test('unrecognized and incomplete PDFs are blocked, malformed credits cannot bec
  assert.equal(planPurchasePdf({...pdf(),allPagesProcessed:false},{site}).status,'blocked');
  assert.equal(planPurchasePdf(pdf(creditText.replace('Sous-total / Sub-Total   79.06-','Sous-total / Sub-Total   80.00-')),{site}).status,'blocked');
 });
+
+
+test('Flocor TEM supplier quotation remains a budget-extension choice, never an order',()=> {
+ const text=[
+   'FLOCOR- DORVAL                           QUOTATION',
+   'FLOCOR INC                               SOUMISSION',
+   '2050002',
+   'Description                 Job/Projet        Page',
+   'AB6 # 7654 CHANTIER DEMO                       1',
+   '11/30/26',
+   'Seq. Qty/Qté U/M Product No - Description',
+   '30       49.00 TEM TESTSKU1201, # ALTTESTSKU             189.0700       9,264.43',
+   'ASSEMBLY MAIN PRODUCT',
+   'Sub-total/',
+   'Sous-total                                                9,264.43'
+ ].join('\n');
+ const chantier={...site,name:'CHANTIER DEMO'};
+ const result=planPurchasePdf({...pdf(text),sha256:'3'.repeat(64)},{site:chantier,hasBudget:true});
+ assert.equal(result.kind,'quotation');
+ assert.equal(result.status,'confirm');
+ assert.deepEqual(result.issues,['choose_revision']);
+ assert.equal(result.action,'choose_budget_revision');
+ assert.equal(result.total,9264.43);
+ assert.equal(result.rows.length,1);
+ assert.equal(result.reference,'2050002');
+ assert.equal(result.project,'CHANTIER DEMO');
+});
