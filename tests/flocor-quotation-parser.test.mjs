@@ -101,3 +101,49 @@ test('quotation never masquerades as Flocor order confirmation',()=>{
  assert.equal(extractFlocorQuotationHeader(text).shipping_project_name,'DJ4 PHASE 2');
  assert.equal(extractFlocorQuotationLines(text).items.length,2);
  });
+
+
+test('single-item Flocor quotation with TEM unit and separately printed quote number', () => {
+ // Synthetic fixture reproduces the structure of a verified one-page
+ // supplier quotation, not the customer's original commercial document.
+ const text=[
+  'FLOCOR- DORVAL                                     QUOTATION',
+  'FLOCOR INC                                         SOUMISSION',
+  'Téléphone (514) 000-0100',
+  'Fax (514) 000-0300',
+  '                                                   2050002',
+  'Description                  Job/Projet                  Page',
+  'AB6 # 7654 CHANTIER DEMO                                1',
+  'Quotation date/Date soumission',
+  '11/30/26',
+  'Seq. Qty/Qté U/M Product No - Description Unit Price/Prix unit. Ext. Price/Prix ext.',
+  '  30     49.00    TEM TESTSKU1201, # ALTTESTSKU               189.0700              9,264.43',
+  '                    ASSEMBLY MAIN PRODUCT',
+  '                    CHROME ESCUTCHEON',
+  '                    DELAI 6 A 8 SEMAINES',
+  '                    NON RETOURNABLE/CANCELLABLE',
+  '                    PRIX NET 30 JOURS',
+  'Sub-total/',
+  'Sous-total                                          9,264.43',
+  'GST / TPS 463.22',
+ ].join('\n');
+ const header=extractFlocorQuotationHeader(text);
+ assert.equal(header.quote_number,'2050002');
+ assert.equal(header.project_number,'7654');
+ assert.equal(header.shipping_project_name,'CHANTIER DEMO');
+ assert.equal(header.quotation_date,'11/30/26');
+ const parsed=extractFlocorQuotationLines(text);
+ assert.equal(parsed.source_line_count,1);
+ assert.equal(parsed.items.length,1);
+ assert.equal(parsed.printed_material_total,9264.43);
+ assert.equal(parsed.calculated_total,9264.43);
+ assert.deepEqual(parsed.warnings,[]);
+ const row=parsed.items[0];
+ assert.equal(row.unit,'TEM');
+ assert.equal(row.quantity,49);
+ assert.equal(row.unit_cost,189.07);
+ assert.equal(row.amount,9264.43);
+ assert.equal(row.item_code,'TESTSKU1201');
+ assert.match(row.description,/ASSEMBLY MAIN PRODUCT/);
+ assert.doesNotMatch(row.description,/NON RETOURNABLE|DELAI|PRIX NET/);
+});
