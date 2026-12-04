@@ -1,3 +1,4 @@
+import {initialPurchaseReferences,summarizePriceComparison} from '../utils/purchaseDashboard';
 import { buildPurchaseItemsView } from '../utils/purchaseItemsView';
 import PurchaseDashboardSummary from './PurchaseDashboardSummary';
 import UnifiedPurchaseInbox from './UnifiedPurchaseInbox';
@@ -107,12 +108,12 @@ export default function PurchaseBudgetPanel({ site, onPurchasesChanged }) {
                 purchaseQueryPages(selectProject('bt_purchase_orders', 'id, po_number, supplier, supplier_order_number, document_kind, shipping_project_name, created_at, order_date').order('created_at', { ascending: false }).order('id')),
                 purchaseQueryPages(selectProject('bt_purchase_order_lines', '*').order('id')),
                 purchaseQueryPages(selectProject('bt_purchase_line_links', 'order_line_id, budget_line_id, disposition').order('order_line_id')),
-                selectProject('bt_supplier_price_quotes',
+                purchaseQueryPages(selectProject('bt_supplier_price_quotes',
                     'id, supplier, quote_number, quote_date, source_name, file_sha256, line_count, total_amount, created_at')
-                    .order('created_at', { ascending: false }),
-                selectProject('bt_supplier_price_lines',
-                    'id, quote_id, item_code, customer_alias, description, unit, quantity, unit_cost, amount'),
-                selectProject('bt_supplier_price_line_links', 'order_line_id, quote_line_id'),
+                    .order('created_at', { ascending: false }).order('id')),
+                purchaseQueryPages(selectProject('bt_supplier_price_lines',
+                    'id, quote_id, item_code, customer_alias, description, unit, quantity, unit_cost, amount').order('id')),
+                purchaseQueryPages(selectProject('bt_supplier_price_line_links', 'order_line_id, quote_line_id').order('order_line_id')),
                 purchaseQueryPages(selectProject('bt_purchase_documents',
                     'id, source_kind, source_id, file_name, storage_path, uploaded_at').order('id')),
                 purchaseQueryPages(selectProject('bt_purchase_inbox',
@@ -169,10 +170,13 @@ export default function PurchaseBudgetPanel({ site, onPurchasesChanged }) {
     const priceComparison=useMemo(()=>compareSupplierPrices({
         quotes:activeReferences.quotes,quoteLines:activeReferences.quoteLines,orders,orderLines,links:priceLinks,
     }),[activeReferences,orders,orderLines,priceLinks]);
+    const initialReferences=useMemo(()=>initialPurchaseReferences({site,history:inboxHistory||[],quotes:priceQuotes,quoteLines:priceQuoteLines}),[site,inboxHistory,priceQuotes,priceQuoteLines]);
+    const initialComparison=useMemo(()=>summarizePriceComparison({...initialReferences,orders,orderLines,links:priceLinks}),[initialReferences,orders,orderLines,priceLinks]);
     const navigateTo=(next,filter='all')=>{
         if(next==='budget')setQuantityFilter(filter);
         if(next==='prices')setPriceFilter(filter);
         setTab(next);
+        document.getElementById('purchases-title')?.scrollIntoView({block:'start'});
     };
     const pendingPriceComparison=useMemo(()=>pendingOrder && pendingOrder.kind !== 'credit' ? compareSupplierPrices({
         quotes:priceQuotes,quoteLines:priceQuoteLines,
@@ -429,9 +433,30 @@ export default function PurchaseBudgetPanel({ site, onPurchasesChanged }) {
             </details>}
             {tab==='overview'&&<PurchaseDashboardSummary key={String(currentCompanyId)+':'+String(site.id)}
                 ready={dataReady} budget={budget} totals={totals} itemsView={itemsView} priceComparison={priceComparison}
-                priceEnabled={priceReferenceEnabled} references={activeReferences.quotes} orders={orders} orderTotals={orderTotals}
+                priceEnabled={priceReferenceEnabled} initialComparison={initialComparison} initialReferences={initialReferences.quotes} references={activeReferences.quotes} orders={orders} orderTotals={orderTotals}
                 onNavigate={navigateTo}/>}
             {tab==='prices'&&dataReady&&<div className="space-y-3">
+                <section className="space-y-2 rounded-xl border border-slate-700 bg-slate-800/60 p-4">
+                    <h3 className="font-semibold">Écart par rapport à la soumission initiale</h3>
+                    {initialReferences.quotes.length===0?<p className="text-sm text-slate-300">Soumission initiale non identifiée avec certitude. Les références actives sont disponibles ci-dessous.</p>:<>
+                        <p className="text-xs text-slate-300">{initialReferences.quotes.map(q=>q.supplier+' · '+q.quote_number).join(' ; ')} · {initialComparison.comparableCount} / {initialComparison.lines.length} lignes comparables.</p>
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                            <div><p className="text-xs text-slate-300">Surcoût HT</p><strong className="text-lg">{initialComparison.comparableCount?money(initialComparison.impact):'—'}</strong></div>
+                            <div><p className="text-xs text-slate-300">Économies HT</p><strong className="text-lg">{initialComparison.comparableCount?money(initialComparison.savings):'—'}</strong></div>
+                            <div><p className="text-xs text-slate-300">Impact net HT</p><strong className="text-lg">{initialComparison.comparableCount?money(initialComparison.netImpact):'—'}</strong></div>
+                        </div>
+                        {initialComparison.comparableCount>0&&<details className="rounded-lg border border-slate-600 p-3">
+                            <summary className="min-h-11 cursor-pointer text-sm font-semibold">Détail des écarts avec la soumission initiale</summary>
+                            <div className="overflow-x-auto"><table className="w-full min-w-[580px] text-left text-sm">
+                                <thead><tr>{['Article / PO','Prix initial','Prix acheté','Qté','Écart HT'].map(label=><th scope="col" key={label} className="p-2">{label}</th>)}</tr></thead>
+                                <tbody>{initialComparison.lines.filter(row=>['above','below','ok'].includes(row.status)).map(row=><tr key={row.id} className="border-t border-slate-700">
+                                    <td className="p-2">{row.item_code} · PO {row.poNumber}</td><td className="p-2">{Number(row.referenceUnitCost).toLocaleString('fr-CA',{minimumFractionDigits:2,maximumFractionDigits:4})} $</td><td className="p-2">{Number(row.unit_cost).toLocaleString('fr-CA',{minimumFractionDigits:2,maximumFractionDigits:4})} $</td><td className="p-2">{row.quantity} {row.unit}</td><td className="p-2">{money(Math.round(row.deltaPerUnit*Number(row.quantity)*100)/100)}</td>
+                                </tr>)}</tbody>
+                            </table></div>
+                        </details>}
+                        <p className="text-xs text-slate-300">Référence initiale vérifiée ou récupérée à l’identique. Comparaison historique à cette base fixe, pas au tarif contractuel applicable à la date de chaque commande. Avoirs exclus.</p>
+                    </>}
+                </section>
                 <SupplierPriceAlertsPanel key={priceFilter} initialFilter={priceFilter} site={site} companyId={currentCompanyId}
                     quotes={activeReferences.quotes} quoteLines={activeReferences.quoteLines} orders={orders}
                     orderLines={orderLines} links={priceLinks} enabled={priceReferenceEnabled} onUpdated={refresh}/>
