@@ -4,7 +4,7 @@ import PurchaseDashboardSummary from './PurchaseDashboardSummary';
 import UnifiedPurchaseInbox from './UnifiedPurchaseInbox';
 import { commitUnifiedPurchase } from '../utils/unifiedPurchaseCommit';
 import { activeUnifiedPriceReferences } from '../utils/unifiedPriceComparison';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
 import { AlertTriangle, CheckCircle2, FileSpreadsheet, Package, RefreshCw } from 'lucide-react';
 import { supabase } from '../supabaseClient';
@@ -64,6 +64,7 @@ export default function PurchaseBudgetPanel({ site, onPurchasesChanged }) {
     const [purchaseLinks, setPurchaseLinks] = useState([]);
     const [linkingEnabled, setLinkingEnabled] = useState(true);
     const [tab, setTab] = useState('overview');
+    const contentScrollRef = useRef(null);
     const [quantityFilter,setQuantityFilter] = useState('all');
     const [priceFilter,setPriceFilter] = useState('all');
     const [dataReady,setDataReady] = useState(false);
@@ -176,7 +177,12 @@ export default function PurchaseBudgetPanel({ site, onPurchasesChanged }) {
         if(next==='budget')setQuantityFilter(filter);
         if(next==='prices')setPriceFilter(filter);
         setTab(next);
-        document.getElementById('purchases-title')?.scrollIntoView({block:'start'});
+        const content=contentScrollRef.current;
+        if(content && window.getComputedStyle(content).overflowY==='auto') {
+            content.scrollTop=0;
+        } else {
+            document.getElementById('purchases-title')?.scrollIntoView({block:'start'});
+        }
     };
     const pendingPriceComparison=useMemo(()=>pendingOrder && pendingOrder.kind !== 'credit' ? compareSupplierPrices({
         quotes:priceQuotes,quoteLines:priceQuoteLines,
@@ -375,8 +381,8 @@ export default function PurchaseBudgetPanel({ site, onPurchasesChanged }) {
 
     if (!site || !isAdmin || !isCorrectTenant) return null;
     return (
-        <section className="mx-auto max-w-7xl space-y-4 text-slate-100" aria-labelledby="purchases-title">
-            <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
+        <section className="mx-auto max-w-7xl space-y-4 text-slate-100 lg:flex lg:min-h-0 lg:w-full lg:flex-1 lg:flex-col lg:gap-3 lg:space-y-0 lg:px-5 lg:pt-5" aria-labelledby="purchases-title">
+            <div className="flex shrink-0 flex-wrap items-start justify-between gap-3 mb-4 lg:mb-0">
                 <div>
                     <h2 id="purchases-title" className="text-xl font-bold">Pilotage des achats</h2>
                     <p className="text-sm text-slate-400">Engagements hors taxes · Commandes et avoirs</p>
@@ -388,7 +394,7 @@ export default function PurchaseBudgetPanel({ site, onPurchasesChanged }) {
                 </button>
             </div>
 
-            <div className="z-10 space-y-3 bg-slate-900 pb-2 lg:sticky lg:top-0">
+            <div className="shrink-0 space-y-3 bg-slate-900 pb-3 lg:border-b lg:border-slate-700">
                 <div className="grid grid-cols-3 gap-2 sm:gap-3">
                     {[
                         {label:'Budget matériel',value:dataReady&&budget?money(totals.initial):'—',color:'text-slate-100'},
@@ -413,6 +419,7 @@ export default function PurchaseBudgetPanel({ site, onPurchasesChanged }) {
                     ))}
                 </nav>
             </div>
+            <div ref={contentScrollRef} className="min-w-0 space-y-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain lg:pb-5" data-purchase-scroll-region>
             {loading && <p role="status" className="mb-3 text-sm text-blue-200">Actualisation…</p>}
             {error && <p role="alert" className="mb-3 rounded-lg border border-red-700 bg-red-950/40 p-3 text-sm text-red-200">{error}</p>}
             {notice && <p role="status" className="mb-3 rounded-lg border border-emerald-700 bg-emerald-950/40 p-3 text-sm text-emerald-200">{notice}</p>}
@@ -640,6 +647,7 @@ export default function PurchaseBudgetPanel({ site, onPurchasesChanged }) {
                     <p className="text-xs text-slate-400">Le PDF numérique est lu localement. L’import des courriels et le rapprochement des bons restent indépendants.</p>
                 </div>
             )}
+            </div>
         </section>
     );
 }
