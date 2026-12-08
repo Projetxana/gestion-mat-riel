@@ -193,3 +193,18 @@ test('purchases dashboard exposes four focused views and preserves existing impo
  assert.match(summary,/Lignes comparables|Couverture des lignes/);
  assert.ok(transformSync(summary,{loader:'jsx'}).code.length>100);
 });
+
+test('fixed purchase header is outside the desktop scrolling region',()=>{
+ const panel=readFileSync(new URL('../src/components/PurchaseBudgetPanel.jsx',import.meta.url),'utf8');
+ const modal=readFileSync(new URL('../src/components/ProjectDetailModal.jsx',import.meta.url),'utf8');
+ const scrollRegion=panel.indexOf('data-purchase-scroll-region');
+ assert.ok(scrollRegion>0);
+ assert.ok(panel.indexOf('aria-label="Sections des achats"')<scrollRegion);
+ assert.ok(panel.indexOf('<PurchaseDashboardSummary')>scrollRegion);
+ assert.match(panel,/lg:overflow-y-auto/);
+ assert.doesNotMatch(panel,/lg:sticky/);
+ assert.match(panel,/content.scrollTop=0/);
+ assert.match(modal,/fullScreen\?'lg:flex lg:flex-col lg:overflow-hidden lg:p-0'/);
+ assert.ok(transformSync(panel,{loader:'jsx'}).code.length>100);
+ assert.ok(transformSync(modal,{loader:'jsx'}).code.length>100);
+});
