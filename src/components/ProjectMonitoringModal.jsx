@@ -435,6 +435,7 @@ const ProjectMonitoringModal = ({ onClose }) => {
                 <ProjectDetailModal
                     title={detailView === 'ipmo' ? 'Détail avancement / IPMO' : 'Détail des achats'}
                     siteName={selectedSite.name}
+                    fullScreen={detailView === 'achats'}
                     onClose={closeDetail}>
                     {detailView === 'ipmo' ? (
                         canReadReports
@@ -444,7 +445,7 @@ const ProjectMonitoringModal = ({ onClose }) => {
                                 Le détail IPMO exige un accès administrateur et le module activé.
                               </p>
                     ) : canReadPurchases ? (
-                        <PurchaseBudgetPanel site={selectedSite}
+                        <PurchaseBudgetPanel site={selectedSite} key={String(currentCompanyId)+':'+String(selectedSite.id)}
                             onPurchasesChanged={() => setPurchaseRefresh(value => value + 1)}/>
                     ) : null}
                 </ProjectDetailModal>

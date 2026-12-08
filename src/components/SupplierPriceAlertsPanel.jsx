@@ -14,14 +14,16 @@ const unitPrice=value=>new Intl.NumberFormat('fr-CA',{
 // quotation. Such lines are visible separately, with an optional explicit
 // equivalence override if the vendor used a different code.
 export default function SupplierPriceAlertsPanel({
- site,companyId,quotes=[],quoteLines=[],orders=[],orderLines=[],links=[],enabled=true,onUpdated,
+ site,companyId,quotes=[],quoteLines=[],orders=[],orderLines=[],links=[],enabled=true,onUpdated,initialFilter='all',
 }){
  const [draft,setDraft]=useState({});
  const [saving,setSaving]=useState('');
  const [error,setError]=useState('');
  const [notice,setNotice]=useState('');
- const [expanded,setExpanded]=useState(false);
- const [showAllUnquoted,setShowAllUnquoted]=useState(false);
+ const [expanded,setExpanded]=useState(initialFilter==='review');
+ const [tableFilter,setTableFilter]=useState('all');
+ const [visible,setVisible]=useState(20);
+ const [showAllUnquoted,setShowAllUnquoted]=useState(initialFilter==='not_in_quote');
  const comparison=useMemo(()=>compareSupplierPrices({quotes,quoteLines,orders,orderLines,links}),
   [quotes,quoteLines,orders,orderLines,links]);
  const active=useMemo(()=>activeSupplierQuotes(quotes),[quotes]);
@@ -30,6 +32,11 @@ export default function SupplierPriceAlertsPanel({
  const notInQuote=comparison.notInQuote||[];
  const comparable=comparison.lines.filter(row=>['ok','below','above'].includes(row.status));
  const withoutReference=comparison.lines.filter(row=>['no_reference','other_supplier'].includes(row.status));
+ const savings=comparable.filter(row=>row.status==='below').reduce((sum,row)=>sum+Math.round(-row.deltaPerUnit*Number(row.quantity)*100),0)/100;
+ const visibleRows=comparable.filter(row=>tableFilter==='all'||row.status===tableFilter);
+ const signedImpact=row=>Math.round(row.deltaPerUnit*Number(row.quantity)*100)/100;
+ const statusLabel={above:'Hausse',below:'Économie',ok:'Conforme'};
+
 
  const link=async(row,targetId)=>{
   if(!enabled||saving||!targetId)return;
@@ -98,13 +105,13 @@ export default function SupplierPriceAlertsPanel({
     Les commandes historiques sont comparées aux références actuellement actives.
    </p>
    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-    <div className="rounded-lg border border-red-800/60 p-2">
+    <div className="rounded-lg border border-slate-700 p-2">
      <p className="text-slate-400">Prix au-dessus du devis</p>
-     <strong className="text-red-200 text-lg tabular-nums">{comparison.overpriceCount}</strong>
+     <strong className={'text-lg tabular-nums '+(comparison.overpriceCount?'text-red-200':'text-slate-100')}>{comparable.length?comparison.overpriceCount:'—'}</strong>
     </div>
     <div className="rounded-lg border border-red-800/60 p-2">
      <p className="text-slate-400">Surcoût détecté HT</p>
-     <strong className="text-red-200 text-lg tabular-nums">{money(comparison.impact)}</strong>
+     <strong className={'text-lg tabular-nums '+(comparison.overpriceCount?'text-red-200':'text-slate-100')}>{comparable.length?money(comparison.impact):'—'}</strong>
     </div>
     <div className="rounded-lg border border-slate-700 p-2">
      <p className="text-slate-400">Hors soumission</p>
@@ -115,6 +122,34 @@ export default function SupplierPriceAlertsPanel({
      <strong className="text-amber-200 text-lg tabular-nums">{toReview.length}</strong>
     </div>
    </div>
+   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
+    <div className="rounded-lg border border-slate-700 p-3"><p className="text-slate-300">Économies de prix HT</p><strong className="text-emerald-200 text-lg">{comparable.length?money(savings):'—'}</strong></div>
+    <div className="rounded-lg border border-slate-700 p-3"><p className="text-slate-300">Impact net des prix HT</p><strong className="text-lg">{comparable.length?money(comparison.impact-savings):'—'}</strong></div>
+    <div className="rounded-lg border border-slate-700 p-3"><p className="text-slate-300">Lignes comparables</p><strong className="text-lg">{comparable.length} / {comparison.lines.length}</strong></div>
+   </div>
+   <p className="text-xs text-slate-300">Écarts sur confirmations positives uniquement, hors avoirs. Aucun écart de quantité n'est inclus dans ces montants.</p>
+   {comparable.length>0&&<section className="space-y-3 rounded-lg border border-slate-700 p-3">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+     <h4 className="font-semibold">Comparaison des prix unitaires</h4>
+     <label className="text-xs text-slate-300">Afficher <select value={tableFilter} onChange={e=>{setTableFilter(e.target.value);setVisible(20);}} className="min-h-11 rounded-lg border border-slate-600 bg-slate-950 px-2 text-sm">
+      <option value="all">Toutes les lignes comparables</option><option value="above">Hausses</option><option value="below">Économies</option><option value="ok">Prix conformes</option>
+     </select></label>
+    </div>
+    <div className="overflow-x-auto">
+     <table className="w-full min-w-[650px] text-left text-sm">
+      <thead className="bg-slate-800 text-slate-300"><tr>{['Article / PO','Soumission','Achat','Quantité','Écart HT'].map(label=><th key={label} scope="col" className="p-2">{label}</th>)}</tr></thead>
+      <tbody>{visibleRows.slice(0,visible).map(row=><tr key={row.id} className="border-b border-slate-700">
+       <td className="p-2"><strong>{row.item_code}</strong><span className="block text-xs text-slate-300">{row.description} · PO {row.poNumber} · {row.quoteNumber}</span></td>
+       <td className="p-2 tabular-nums">{unitPrice(row.referenceUnitCost)}</td>
+       <td className="p-2 tabular-nums">{unitPrice(row.unit_cost)}</td>
+       <td className="p-2 tabular-nums">{row.quantity} {row.unit}</td>
+       <td className={'p-2 tabular-nums '+(row.status==='above'?'text-red-200':row.status==='below'?'text-emerald-200':'text-slate-300')}>{money(signedImpact(row))}<span className="block text-xs">{statusLabel[row.status]}</span></td>
+      </tr>)}</tbody>
+     </table>
+    </div>
+    {!visibleRows.length&&<p className="text-sm text-slate-300">Aucune ligne dans ce filtre.</p>}
+    {visibleRows.length>visible&&<button type="button" onClick={()=>setVisible(v=>v+20)} className="min-h-11 w-full rounded-lg border border-slate-600 text-sm text-blue-200">Afficher 20 lignes supplémentaires</button>}
+   </section>}
    {comparison.overpriceCount>0&&<div role="alert" className="border border-red-700 rounded-lg p-3 space-y-2">
     <p className="text-red-200 font-semibold text-sm">
      Prix confirmé supérieur à la soumission : {money(comparison.impact)} HT
@@ -136,12 +171,12 @@ export default function SupplierPriceAlertsPanel({
     <CheckCircle2 size={16}/> Aucune hausse détectée sur les lignes
     disposant d’une référence de prix fiable.
    </p>}
-   {notInQuote.length>0&&<section className="space-y-2 border border-slate-600 rounded-lg p-3"
+   {notInQuote.length>0&&<details open={initialFilter==='not_in_quote'} className="space-y-2 border border-slate-600 rounded-lg p-3"
     aria-label="Articles commandés hors soumission Flocor">
-    <h4 className="text-sm font-semibold">
+    <summary className="cursor-pointer min-h-11 text-sm font-semibold">
      Articles commandés hors soumission · {notInQuote.length} ligne(s) ·
      {' '}{money(comparison.notInQuoteAmount)} HT engagés
-    </h4>
+    </summary>
     <p className="text-xs text-slate-300">
      Ces produits ont été commandés sans figurer dans la soumission de référence.
      Ils ne sont pas à rapprocher et n’ont pas de prix de comparaison.
@@ -163,7 +198,7 @@ export default function SupplierPriceAlertsPanel({
      className="min-h-10 rounded-lg border border-slate-600 px-3 text-xs text-blue-200">
      {showAllUnquoted?'Afficher moins':'Afficher toutes les '+notInQuote.length+' lignes'}
     </button>}
-   </section>}
+   </details>}
    {toReview.length>0&&<div className="space-y-2 border border-amber-700/60 p-3 rounded-lg">
     <h4 className="font-semibold text-xs text-amber-200">
      {toReview.length} correspondance(s) à examiner — action nécessaire

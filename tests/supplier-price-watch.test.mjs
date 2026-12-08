@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {transformSync} from 'esbuild';
 import {activeSupplierQuotes,compareSupplierPrices,quoteImportDate} from '../src/utils/supplierPriceWatch.js';
+import {initialPurchaseReferences,summarizePriceComparison} from '../src/utils/purchaseDashboard.js';
 import {validateSupplierQuoteDraft} from '../src/utils/supplierPriceQuoteImport.js';
 
 const site={id:12,company_id:'enterprise',name:'A1 Cash & Carry',status:'active'};
@@ -153,4 +154,57 @@ test('UI compares prices in both pre-import confirmation and recorded order view
  assert.match(alerts,/bt_supplier_price_line_links/);
  assert.match(reference,/bt_supplier_price_register/);
  for(const source of [panel,alerts,reference])assert.ok(transformSync(source,{loader:'jsx'}).code.length>100);
+});
+
+test('initial quote stays fixed after a price revision, and only verified provenance qualifies',()=>{
+ const newer={id:'q2',supplier:'Flocor',quote_number:'NEW',created_at:'2026-12-01'};
+ const allQuotes=[...quotes,newer];
+ const allLines=[...quoteLines,{...quoteLines[0],id:999,quote_id:'q2',unit_cost:8.45}];
+ const base={company_id:site.company_id,site_id:site.id,status:'imported',kind:'quotation',supplier:'Flocor'};
+ const history=[{...base,budget_mode:'recovered',quote_id:'q1'},{...base,budget_mode:'replacement',quote_id:'q2'}];
+ const input={site,history,quotes:allQuotes,quoteLines:allLines};
+ const initial=initialPurchaseReferences(input);
+ assert.deepEqual(initial.quotes.map(q=>q.id),['q1']);
+ assert.equal(summarizePriceComparison({...initial,orders,orderLines}).impact,52);
+ assert.equal(compareSupplierPrices({quotes:allQuotes,quoteLines:allLines,orders,orderLines}).impact,0);
+ assert.equal(initialPurchaseReferences({...input,history:[]}).quotes.length,0);
+ assert.equal(initialPurchaseReferences({...input,history:[{...history[0],company_id:'other'}]}).quotes.length,0);
+ assert.equal(initialPurchaseReferences({...input,history:[...history,{...base,budget_mode:'initial',quote_id:'q2'}]}).quotes.length,0);
+});
+test('dashboard price savings, impact net and coverage exclude credits and unquoted purchases',()=>{
+ const rows=[...orderLines,{...orderLines[0],id:902,unit_cost:7.43,quantity:20},{...orderLines[0],id:903,quantity:-2,unit_cost:9},{...orderLines[0],id:904,item_code:'UNKNOWN'}];
+ const result=summarizePriceComparison({quotes,quoteLines,orders,orderLines:rows});
+ assert.equal(result.comparableCount,2);
+ assert.equal(result.lines.length,3);
+ assert.equal(result.savings,10);
+ assert.equal(result.netImpact,42);
+});
+test('purchases dashboard exposes four focused views and preserves existing import and navigation',()=>{
+ const read=name=>readFileSync(new URL('../src/components/'+name,import.meta.url),'utf8');
+ const panel=read('PurchaseBudgetPanel.jsx');
+ const summary=read('PurchaseDashboardSummary.jsx');
+ assert.match(panel,/useState\('overview'\)/);
+ for(const key of ['overview','budget','orders','prices'])assert.ok(panel.includes("['"+key+"'"));
+ assert.match(panel,/<UnifiedPurchaseInbox/);
+ assert.match(panel,/<PurchaseBudgetRevisions/);
+ assert.match(panel,/<PurchasePdfCard/);
+ assert.match(panel,/initialPurchaseReferences/);
+ assert.match(summary,/Simulation locale, non enregistrée/);
+ assert.match(summary,/Lignes comparables|Couverture des lignes/);
+ assert.ok(transformSync(summary,{loader:'jsx'}).code.length>100);
+});
+
+test('fixed purchase header is outside the desktop scrolling region',()=>{
+ const panel=readFileSync(new URL('../src/components/PurchaseBudgetPanel.jsx',import.meta.url),'utf8');
+ const modal=readFileSync(new URL('../src/components/ProjectDetailModal.jsx',import.meta.url),'utf8');
+ const scrollRegion=panel.indexOf('data-purchase-scroll-region');
+ assert.ok(scrollRegion>0);
+ assert.ok(panel.indexOf('aria-label="Sections des achats"')<scrollRegion);
+ assert.ok(panel.indexOf('<PurchaseDashboardSummary')>scrollRegion);
+ assert.match(panel,/lg:overflow-y-auto/);
+ assert.doesNotMatch(panel,/lg:sticky/);
+ assert.match(panel,/content.scrollTop=0/);
+ assert.match(modal,/fullScreen\?'lg:flex lg:flex-col lg:overflow-hidden lg:p-0'/);
+ assert.ok(transformSync(panel,{loader:'jsx'}).code.length>100);
+ assert.ok(transformSync(modal,{loader:'jsx'}).code.length>100);
 });
