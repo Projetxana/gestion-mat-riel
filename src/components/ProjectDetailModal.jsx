@@ -52,7 +52,7 @@ export default function ProjectDetailModal({ title, siteName, onClose, children,
                         <X size={23}/>
                     </button>
                 </header>
-                <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-5">
+                <main className={`min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-5 ${fullScreen?'lg:flex lg:flex-col lg:overflow-hidden lg:p-0':''}`}>
                     {children}
                 </main>
             </div>
