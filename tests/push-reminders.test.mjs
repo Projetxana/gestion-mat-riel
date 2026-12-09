@@ -66,3 +66,19 @@ test('admin reminder configuration stays visible before device push is enabled',
  assert.ok(source.includes('disabled={!feature&&!config.enabled}'));
  assert.ok(source.includes('Les notifications sur les appareils ne sont pas encore disponibles.'));
 });
+
+test('settings groups administration and personal preferences without loading membership on the home page',()=>{
+ const source=readFileSync(new URL('../src/pages/Settings.jsx',import.meta.url),'utf8');
+ assert.ok(source.includes("useState('home')"));
+ assert.ok(source.includes("section !== 'users' || !currentCompanyId || companyRoleLoading || currentUser?.role !== 'admin'"));
+ assert.ok(source.includes("isCompanyAdmin&&activeSection==='users'"));
+ assert.ok(source.includes("!isCompanyAdmin&&activeSection==='preferences'"));
+ assert.ok(source.includes("activeSection==='reminders'&&(isCompanyAdmin||pushEnabled)"));
+ assert.ok(source.includes("isCompanyAdmin&&activeSection==='performance'"));
+ assert.ok(source.includes("filteredMembers.slice(0,visibleMembers)"));
+ assert.ok(source.includes("setVisibleMembers(n=>n+15)"));
+ assert.ok(source.includes("member.user_id === saasSession?.user?.id"));
+ assert.ok(source.includes("bt_remove_company_member"));
+ assert.ok(source.includes("buildtrack-invite-user"));
+ assert.ok(source.includes("String(currentCompanyId)+':'+String(currentUser?.id)"));
+});
