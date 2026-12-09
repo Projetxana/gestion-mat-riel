@@ -80,3 +80,15 @@ test('Flocor TEM supplier quotation remains a budget-extension choice, never an 
  assert.equal(result.reference,'2050002');
  assert.equal(result.project,'CHANTIER DEMO');
 });
+
+test('email pilot: DJ4 address is not authority for Cash & Carry PDF',()=>{
+ const document=pdf(creditText.replace('DJ4 S.E.C.','CASH & CARRY'));
+ const addressedSite=site;
+ const actualSite={...site,id:13,name:'CASH & CARRY'};
+ const mismatch=planPurchasePdf(document,{site:addressedSite});
+ assert.equal(mismatch.status,'confirm');
+ assert.ok(mismatch.issues.includes('confirm_site'));
+ const correct=planPurchasePdf(document,{site:actualSite});
+ assert.equal(correct.status,'ready');
+ assert.equal(correct.project.toUpperCase(),'CASH & CARRY');
+});
