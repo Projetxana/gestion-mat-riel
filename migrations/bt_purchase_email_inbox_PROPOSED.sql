@@ -65,13 +65,14 @@ CREATE POLICY bt_purchase_email_pdf_admin ON storage.objects FOR SELECT TO authe
   )
 );
 -- Restrictive policies also protect this bucket if another legacy policy is permissive.
-CREATE POLICY bt_purchase_email_pdf_read_scope ON storage.objects AS RESTRICTIVE FOR SELECT TO anon,authenticated USING (
+CREATE POLICY bt_purchase_email_pdf_read_scope ON storage.objects AS RESTRICTIVE FOR SELECT TO authenticated USING (
   bucket_id<>'bt-purchase-email-pdfs' OR (EXISTS (
     SELECT 1 FROM public.bt_purchase_email_messages m
     CROSS JOIN LATERAL jsonb_array_elements(m.attachments) a
     WHERE a->>'path'=storage.objects.name AND public.bt_stage2_is_admin(m.company_id)
   ))
 );
+CREATE POLICY bt_purchase_email_pdf_no_anon_read ON storage.objects AS RESTRICTIVE FOR SELECT TO anon USING(bucket_id<>'bt-purchase-email-pdfs');
 CREATE POLICY bt_purchase_email_pdf_no_client_insert ON storage.objects AS RESTRICTIVE FOR INSERT TO anon,authenticated
 WITH CHECK(bucket_id<>'bt-purchase-email-pdfs');
 CREATE POLICY bt_purchase_email_pdf_no_client_update ON storage.objects AS RESTRICTIVE FOR UPDATE TO anon,authenticated
