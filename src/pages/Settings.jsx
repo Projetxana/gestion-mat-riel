@@ -1,9 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAppContext } from '../context/AppContext';
-import { Save, UserPlus, Shield, Users, LogOut, Utensils, Coffee, MapPin, BarChart3, Briefcase, Settings as SettingsIcon } from 'lucide-react';
+import { Shield, Users, LogOut, Utensils, Coffee, MapPin, BarChart3, Briefcase, Settings as SettingsIcon, BellRing, Building2, UserCircle, RefreshCw, ChevronRight, ArrowLeft, Search } from 'lucide-react';
 import { supabase } from '../supabaseClient';
-import UserModal from '../components/UserModal';
 import { useUserPreferences } from '../hooks/useUserPreferences';
 import CompanyPerformanceSettings from '../components/CompanyPerformanceSettings';
 import PushReminderSettings from '../components/PushReminderSettings';
@@ -20,10 +19,11 @@ const ToggleSwitch = ({ checked, onChange, label, description, icon: Icon }) => 
             )}
             <div>
                 <p className="font-medium text-slate-800 text-sm">{label}</p>
-                {description && <p className="text-xs text-slate-400 mt-0.5">{description}</p>}
+                {description && <p className="text-xs text-slate-600 mt-0.5">{description}</p>}
             </div>
         </div>
         <button
+            type="button" role="switch" aria-checked={Boolean(checked)} aria-label={label}
             onClick={() => onChange(!checked)}
             className={`relative shrink-0 w-12 h-7 rounded-full transition-colors duration-200 ${checked ? 'bg-blue-500' : 'bg-slate-300'}`}
         >
@@ -68,7 +68,7 @@ const PreferencesPanel = ({ userId }) => {
                         <div className="grid grid-cols-3 gap-2 mt-2">
                             {[0, 1, 2].map(count => (
                                 <button
-                                    key={count}
+                                    key={count} type="button" aria-pressed={preferences.defaultBreaksTaken === count}
                                     onClick={() => updatePreference('defaultBreaksTaken', count)}
                                     className={`py-2 rounded-xl border-2 font-bold text-sm transition-all ${
                                         preferences.defaultBreaksTaken === count
@@ -132,11 +132,21 @@ const PreferencesPanel = ({ userId }) => {
     );
 };
 
-const Settings = () => {
-    const { users, currentUser, companyInfo, updateCompanyInfo, clearData, deleteUser, dbError, logout, saasSession, companyRoleLoading, currentCompanyId } = useAppContext();
-    const [localCompanyValues, setLocalCompanyValues] = useState({ name: '', address: '' });
-    const [isEditing, setIsEditing] = useState(false);
-    const [showUserModal, setShowUserModal] = useState(false);
+
+const SettingsTile = ({ icon: Icon, title, description, onClick }) => (
+    <button type="button" onClick={onClick} className="flex min-h-24 w-full items-center gap-4 rounded-xl border border-slate-700 bg-slate-900 p-4 text-left text-slate-100 hover:border-blue-400 hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-400">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-800 text-blue-200"><Icon size={22} aria-hidden="true"/></span>
+        <span className="min-w-0 flex-1"><strong className="block text-base">{title}</strong><span className="mt-1 block text-sm text-slate-300">{description}</span></span>
+        <ChevronRight size={19} aria-hidden="true" className="shrink-0 text-slate-400"/>
+    </button>
+);
+
+const SettingsContent = () => {
+    const { users, currentUser, companyInfo, dbError, logout, saasSession, companyRoleLoading, currentCompanyId } = useAppContext();
+    const [section, setSection] = useState('home');
+    const [memberSearch, setMemberSearch] = useState('');
+    const [roleFilter, setRoleFilter] = useState('all');
+    const [visibleMembers, setVisibleMembers] = useState(15);
     const [inviteOpen, setInviteOpen] = useState(false);
     const [companyMembers, setCompanyMembers] = useState([]);
     const [membersLoading, setMembersLoading] = useState(true);
@@ -150,7 +160,8 @@ const Settings = () => {
         let active = true;
         setMembersLoading(true);
         setCompanyMembers([]);
-        if (!currentCompanyId || companyRoleLoading || currentUser?.role !== 'admin') {
+        setRemoveMessage('');
+        if (section !== 'users' || !currentCompanyId || companyRoleLoading || currentUser?.role !== 'admin') {
             setMembersLoading(false);
             return () => { active = false; };
         }
@@ -164,7 +175,7 @@ const Settings = () => {
                 setMembersLoading(false);
             });
         return () => { active = false; };
-    }, [currentCompanyId, companyRoleLoading, currentUser?.role]);
+    }, [section, currentCompanyId, companyRoleLoading, currentUser?.role]);
 
     const removeCompanyMember = async (member, profile) => {
         if (!isCompanyAdmin || !currentCompanyId || removeBusy) return;
@@ -210,20 +221,7 @@ const Settings = () => {
         }
     };
 
-    const [editingUser, setEditingUser] = useState(null);
-    const isCompanyAdmin =
-        !companyRoleLoading && currentUser?.role === 'admin';
-
-    useEffect(() => {
-        if (companyInfo) {
-            setLocalCompanyValues(companyInfo);
-        }
-    }, [companyInfo]);
-
-    const handleSaveCompany = () => {
-        updateCompanyInfo(localCompanyValues);
-        setIsEditing(false);
-    };
+    const isCompanyAdmin = !companyRoleLoading && currentUser?.role === 'admin';
 
     const handleLogout = async () => {
         if (!window.confirm('Voulez-vous vraiment vous déconnecter ?')) return;
@@ -231,165 +229,64 @@ const Settings = () => {
         window.location.href = '/login';
     };
 
-    if (!isCompanyAdmin) {
-        return (
-            <div className="space-y-6 max-w-md mx-auto py-8">
-                <div className="text-center mb-6">
-                    <h1 className="text-xl font-bold text-slate-800">Paramètres</h1>
-                </div>
 
-                {/* User Info Card */}
-                <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
-                    <div className="flex items-center gap-4">
-                        <div className="w-14 h-14 bg-blue-100 rounded-full flex items-center justify-center">
-                            <span className="text-xl font-bold text-blue-600">
-                                {(currentUser?.name || saasSession?.user?.email || '?')[0].toUpperCase()}
-                            </span>
-                        </div>
-                        <div>
-                            <p className="font-bold text-slate-800">{currentUser?.name || 'Utilisateur'}</p>
-                            <p className="text-sm text-slate-500">{currentUser?.email || saasSession?.user?.email}</p>
-                            <span className="inline-block mt-1 px-2 py-0.5 bg-slate-100 text-slate-500 text-xs rounded-full font-medium">
-                                {companyRoleLoading ? 'chargement…' : (currentUser?.role || 'user')}
-                            </span>
-                        </div>
-                    </div>
-                </div>
-
-                {/* Preferences Panel */}
-                <CompanyPerformanceSettings />
-                <PushReminderSettings key={currentCompanyId + ':' + currentUser?.id} />
-                <PreferencesPanel userId={currentUser?.id} />
-
-                {/* Logout Button */}
-                <button
-                    onClick={handleLogout}
-                    className="w-full py-4 bg-red-50 hover:bg-red-100 text-red-600 rounded-2xl font-bold border border-red-200 transition-all active:scale-95 flex items-center justify-center gap-3"
-                >
-                    <LogOut size={20} />
-                    Se déconnecter
-                </button>
-
-                <p className="text-center text-xs text-slate-300">v{pkg.version}</p>
-            </div>
-        );
-    }
-
-    return (
-        <div className="space-y-6 max-w-5xl mx-auto">
-            <div className="flex items-center justify-between mb-8">
-                <div>
-                    <h1 className="page-title text-slate-800">Paramètres</h1>
-                    <p className="text-slate-500">Gérez les détails de l'entreprise et les utilisateurs</p>
-                    <p className="text-slate-500">v{pkg.version}</p>
-                </div>
-            </div>
-
-            {dbError && (
-                <div className="bg-red-50 border border-red-200 text-red-700 p-4 rounded-xl mb-6 flex items-start gap-3">
-                    <Shield className="shrink-0 mt-1" size={20} />
-                    <div>
-                        <h3 className="font-bold">Erreur de connexion base de données</h3>
-                        <p className="text-sm">{dbError}</p>
-                        <p className="text-xs mt-1 text-red-500">Vos anciens utilisateurs n'ont pas pu être chargés.</p>
-                    </div>
-                </div>
-            )}
-
-            {/* Company Settings */}
-            <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-8">
-                <h2 className="text-xl font-bold mb-6 flex items-center gap-2 text-slate-800">
-                    <Shield className="text-blue-600" size={24} />
-                    Informations Entreprise
-                </h2>
-                <div className="max-w-xl space-y-4">
-                    <div>
-                        <label className="block text-sm font-semibold text-slate-700 mb-1">Nom de l'entreprise</label>
-                        <input
-                            type="text"
-                            value={localCompanyValues.name}
-                            onChange={(e) => setLocalCompanyValues({ ...localCompanyValues, name: e.target.value })}
-                            disabled={!isEditing}
-                            className={`w-full p-3 rounded-lg border ${isEditing ? 'border-slate-300 bg-white text-slate-900' : 'border-transparent bg-slate-50 text-slate-500'}`}
-                        />
-                    </div>
-                    <div>
-                        <label className="block text-sm font-semibold text-slate-700 mb-1">Adresse</label>
-                        <input
-                            type="text"
-                            value={localCompanyValues.address}
-                            onChange={(e) => setLocalCompanyValues({ ...localCompanyValues, address: e.target.value })}
-                            disabled={!isEditing}
-                            className={`w-full p-3 rounded-lg border ${isEditing ? 'border-slate-300 bg-white text-slate-900' : 'border-transparent bg-slate-50 text-slate-500'}`}
-                        />
-                    </div>
-
-                    <div className="pt-4">
-                        {!isEditing ? (
-                            <button
-                                disabled title="Modification désactivée temporairement pour la sécurité multi-entreprise"
-                                className="px-4 py-2 bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-lg font-medium transition-colors"
-                            >
-                                Modifier
-                            </button>
-                        ) : (
-                            <div className="flex gap-2">
-                                <button
-                                    onClick={() => {
-                                        setIsEditing(false);
-                                        setLocalCompanyValues(companyInfo); // Reset
-                                    }}
-                                    className="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded-lg font-medium transition-colors"
-                                >
-                                    Annuler
-                                </button>
-                                <button
-                                    onClick={handleSaveCompany}
-                                    className="px-4 py-2 bg-blue-600 text-white hover:bg-blue-700 rounded-lg font-medium shadow-md shadow-blue-500/20 transition-all flex items-center gap-2"
-                                >
-                                    <Save size={18} />
-                                    Enregistrer
-                                </button>
-                            </div>
-                        )}
-                    </div>
-                </div>
-            </div>
-
-            {/* Admin Links */}
-            {currentUser?.role === 'admin' && (
-                <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-8">
-                    <h2 className="text-xl font-bold mb-6 flex items-center gap-2 text-slate-800">
-                        <Users className="text-amber-600" size={24} />
-                        Administration
-                    </h2>
-                    <div className="flex gap-4">
-                        <Link
-                            to="/timetracking/validation"
-                            className="px-6 py-3 bg-amber-50 hover:bg-amber-100 text-amber-800 rounded-xl font-bold border border-amber-200 transition-colors flex items-center gap-2"
-                        >
-                            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" /><polyline points="22 4 12 14.01 9 11.01" /></svg>
-                            Validation des Heures
-                        </Link>
-                        <Link
-                            to="/journal"
-                            className="px-6 py-3 bg-slate-50 hover:bg-slate-100 text-slate-700 rounded-xl font-bold border border-slate-200 transition-colors flex items-center gap-2"
-                        >
-                            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" /></svg>
-                            Journal
-                        </Link>
-                    </div>
-                </div>
-            )}
-
+    const normalize = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    const filteredMembers = companyMembers.filter(member => {
+        const profile = users.find(u => u.auth_user_id === member.user_id);
+        return (roleFilter === 'all' || roleFilter === member.role) &&
+            normalize([profile?.name, profile?.email, profile?.level, member.role, member.role === 'admin' ? 'Administrateur' : 'Employé'].join(' ')).includes(normalize(memberSearch));
+    }).sort((a,b) => {
+        const name = member => users.find(u => u.auth_user_id === member.user_id)?.name || '';
+        return name(a).localeCompare(name(b),'fr-CA') || String(a.user_id).localeCompare(String(b.user_id));
+    });
+    const ownProfile=users.find(u=>u.auth_user_id===currentUser?.id);
+    const displayName=ownProfile?.name||currentUser?.user_metadata?.full_name||currentUser?.email||'Utilisateur';
+    const pushEnabled=import.meta.env.VITE_BUILDTRACK_PUSH_ENABLED === 'true';
+    const go = next => {
+        if (inviteBusy || removeBusy) return;
+        setSection(next);
+        setInviteOpen(false);
+        setInviteMessage('');
+        setMemberSearch('');
+        setRoleFilter('all');
+        setVisibleMembers(15);
+    };
+    if(companyRoleLoading || !currentCompanyId) return <p role="status" className="p-4 text-slate-300">Chargement des paramètres de votre entreprise…</p>;
+    if(!currentUser?.role) return <div className="space-y-4"><p role="alert" className="text-amber-200">Accès entreprise introuvable.</p><button type="button" onClick={handleLogout} className="min-h-11 rounded-lg border border-slate-600 px-4">Se déconnecter</button></div>;
+    const adminSections=[
+        {key:'company',icon:Building2,title:'Entreprise',description:'Identité et informations de la société'},
+        {key:'users',icon:Users,title:'Utilisateurs et accès',description:'Inviter, rechercher et gérer les accès'},
+        {key:'reminders',icon:BellRing,title:'Rappels des heures',description:'Horaires, fermetures et historique des envois'},
+        {key:'performance',icon:BarChart3,title:'Performance et outils',description:'IPMO, validation des heures et journal'},
+    ];
+    const personalSections=[
+        ...(!isCompanyAdmin?[{key:'preferences',icon:SettingsIcon,title:'Préférences de travail',description:'Pauses, géolocalisation et affichage des heures'},...(pushEnabled?[{key:'reminders',icon:BellRing,title:'Notifications',description:'Autoriser les rappels sur cet appareil'}]:[])]:[]),
+        {key:'account',icon:UserCircle,title:'Mon compte',description:'Identité, accès et déconnexion'},
+        {key:'maintenance',icon:RefreshCw,title:'Application',description:'Version et mise à jour'},
+    ];
+    const currentSection=[...(isCompanyAdmin?adminSections:[]),...personalSections].find(item=>item.key===section);
+    const activeSection=currentSection?section:'home';
+    return <div className="mx-auto max-w-5xl space-y-5 pb-8 text-slate-100">
+        <header className="space-y-1">
+            {activeSection!=='home'&&<button type="button" onClick={()=>go('home')} disabled={inviteBusy||!!removeBusy} className="mb-2 flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-semibold text-blue-200 hover:bg-slate-800 disabled:opacity-50"><ArrowLeft size={18} aria-hidden="true"/> Tous les paramètres</button>}
+            <h1 className="text-2xl font-bold sm:text-3xl">{currentSection?.title||'Paramètres'}</h1>
+            <p className="text-sm text-slate-300">{companyInfo?.name||'Votre entreprise'} · {isCompanyAdmin?'Administration':'Espace employé'}</p>
+        </header>
+        {dbError&&<div role="alert" className="rounded-xl border border-red-700 bg-red-950/40 p-3 text-sm text-red-200"><Shield size={16} className="inline mr-2"/>Erreur de connexion : {dbError}</div>}
+        {activeSection==='home'&&<>
+            {isCompanyAdmin&&<section className="space-y-3"><h2 className="text-xs font-bold uppercase tracking-wider text-slate-300">Gestion de l’entreprise</h2><div className="grid gap-3 sm:grid-cols-2">{adminSections.map(item=><SettingsTile key={item.key} {...item} onClick={()=>go(item.key)}/>)}</div></section>}
+            <section className="space-y-3"><h2 className="text-xs font-bold uppercase tracking-wider text-slate-300">Espace personnel</h2><div className="grid gap-3 sm:grid-cols-2">{personalSections.map(item=><SettingsTile key={item.key} {...item} onClick={()=>go(item.key)}/>)}</div></section>
+        </>}
+        {isCompanyAdmin&&activeSection==='company'&&<section className="rounded-xl border border-slate-200 bg-white p-5 text-slate-900 space-y-4"><h2 className="font-semibold text-lg">Informations de l’entreprise</h2><dl className="space-y-3"><div><dt className="text-sm text-slate-600">Nom</dt><dd className="font-medium">{companyInfo?.name||'—'}</dd></div><div><dt className="text-sm text-slate-600">Adresse</dt><dd className="font-medium whitespace-pre-wrap">{companyInfo?.address||'Non renseignée'}</dd></div></dl><p className="text-sm text-slate-600">Modification désactivée temporairement pour la sécurité multi-entreprise.</p></section>}
+        {isCompanyAdmin&&activeSection==='users'&&<>
             {/* User Management */}
-            <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-8">
-                <div className="flex items-center justify-between mb-8">
+            <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-6 text-slate-900">
+                <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
                     <h2 className="text-xl font-bold flex items-center gap-2 text-slate-800">
                         <Users className="text-green-600" size={24} />
-                        Gestion utilisateurs
+                        Membres de l’entreprise
                     </h2>
-                    <button type="button" onClick={() => setInviteOpen(x => !x)} className="bg-blue-600 text-white rounded-lg px-4 py-2 font-semibold">+ Ajouter un utilisateur</button>
+                    <button type="button" onClick={() => setInviteOpen(x => !x)} className="min-h-11 bg-blue-600 text-white rounded-lg px-4 py-2 font-semibold">+ Ajouter un utilisateur</button>
                 </div>
 
                 {inviteOpen && (
@@ -413,8 +310,13 @@ const Settings = () => {
 
                 {removeMessage && <p role="status" className="mb-3 text-sm text-slate-700">{removeMessage}</p>}
                 {membersLoading && <p className="mb-3 text-sm text-slate-500">Chargement des membres…</p>}
+                <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_12rem] mb-3">
+                    <label className="relative"><span className="sr-only">Rechercher un utilisateur</span><Search size={18} aria-hidden="true" className="absolute left-3 top-3 text-slate-500"/><input type="search" value={memberSearch} onChange={e=>{setMemberSearch(e.target.value);setVisibleMembers(15);}} placeholder="Rechercher par nom ou courriel" className="min-h-11 w-full rounded-lg border border-slate-300 pl-10 pr-3 text-slate-900"/></label>
+                    <label><span className="sr-only">Filtrer par rôle</span><select value={roleFilter} onChange={e=>{setRoleFilter(e.target.value);setVisibleMembers(15);}} className="min-h-11 w-full rounded-lg border border-slate-300 px-3 text-slate-900"><option value="all">Tous les rôles</option><option value="admin">Administrateurs</option><option value="member">Employés</option></select></label>
+                </div>
+                {!membersLoading&&<p role="status" className="mb-3 text-sm text-slate-600">{filteredMembers.length} sur {companyMembers.length} membre(s)</p>}
                 <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse">
+                    <table className="w-full min-w-[620px] text-left border-collapse text-sm">
                         <thead>
                             <tr className="border-b border-slate-100 text-slate-500 text-sm">
                                 <th className="py-4 px-4 font-semibold">Nom</th>
@@ -425,7 +327,7 @@ const Settings = () => {
                             </tr>
                         </thead>
                         <tbody>
-                            {companyMembers.map((member) => {
+                            {filteredMembers.slice(0,visibleMembers).map((member) => {
                                 const user = users.find(u => u.auth_user_id === member.user_id);
                                 return (
                                 <tr key={member.user_id} className="border-b border-slate-50 hover:bg-slate-50/80 transition-colors">
@@ -443,7 +345,7 @@ const Settings = () => {
                                             ? 'bg-blue-50 text-blue-700 border-blue-100'
                                             : 'bg-slate-50 text-slate-600 border-slate-100'
                                             }`}>
-                                            {member.role}
+                                            {member.role === 'admin' ? 'Administrateur' : 'Employé'}
                                         </span>
                                     </td>
                                     <td className="py-4 px-4 text-right text-xs">
@@ -452,7 +354,7 @@ const Settings = () => {
                                         ) : (
                                             <button type="button" disabled={!!removeBusy}
                                                 onClick={() => removeCompanyMember(member, user)}
-                                                className="rounded-lg border border-red-200 px-3 py-2 text-red-700 hover:bg-red-50 disabled:opacity-50">
+                                                className="min-h-11 rounded-lg border border-red-200 px-3 py-2 text-red-700 hover:bg-red-50 disabled:opacity-50">
                                                 {removeBusy === member.user_id ? 'Retrait…' : 'Retirer'}
                                             </button>
                                         )}
@@ -463,23 +365,24 @@ const Settings = () => {
                         </tbody>
                     </table>
                 </div>
+                {!membersLoading&&!filteredMembers.length&&<p className="py-4 text-sm text-slate-600">Aucun membre correspondant.</p>}
+                {filteredMembers.length>visibleMembers&&<button type="button" onClick={()=>setVisibleMembers(n=>n+15)} className="mt-3 min-h-11 w-full rounded-lg border border-slate-300 text-sm font-semibold text-blue-700">Afficher plus de membres</button>}
             </div>
 
 
 
 
 
-            {false && showUserModal && (
-                <UserModal
-                    onClose={() => setShowUserModal(false)}
-                    userToEdit={editingUser}
-                />
-            )}
 
-            <div className="text-center text-slate-300 text-sm mt-10">
-                v{pkg.version}
-                <button
-                    onClick={async () => {
+        </>}
+        {activeSection==='reminders'&&(isCompanyAdmin||pushEnabled)&&<PushReminderSettings key={currentCompanyId + ':' + currentUser?.id} />}
+        {isCompanyAdmin&&activeSection==='performance'&&<div className="space-y-4"><CompanyPerformanceSettings/><section className="space-y-3"><h2 className="text-sm font-semibold">Accès aux outils de gestion</h2><Link to="/timetracking/validation" className="flex min-h-11 items-center justify-between rounded-xl border border-slate-700 bg-slate-900 p-4">Validation des heures <ChevronRight size={18}/></Link><Link to="/journal" className="flex min-h-11 items-center justify-between rounded-xl border border-slate-700 bg-slate-900 p-4">Journal <ChevronRight size={18}/></Link></section></div>}
+        {!isCompanyAdmin&&activeSection==='preferences'&&<PreferencesPanel userId={currentUser?.id}/>}
+        {activeSection==='account'&&<section className="rounded-xl border border-slate-200 bg-white p-5 text-slate-900 space-y-4">
+            <div className="flex items-center gap-3"><UserCircle size={38} className="shrink-0 text-blue-600"/><div className="min-w-0"><h2 className="font-bold break-words">{displayName}</h2><p className="text-sm text-slate-600 break-all">{currentUser?.email||saasSession?.user?.email}</p><p className="text-sm font-medium">{isCompanyAdmin?'Administrateur':'Employé'}</p></div></div>
+            <button type="button" onClick={handleLogout} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 font-semibold text-red-700"><LogOut size={20}/> Se déconnecter</button>
+        </section>}
+        {activeSection==='maintenance'&&<section className="rounded-xl border border-slate-700 bg-slate-900 p-5 space-y-3"><h2 className="font-semibold">Version de BuildTrack</h2><p className="text-sm text-slate-300">v{pkg.version}</p><p className="text-sm text-slate-300">À utiliser si une modification récente n’apparaît pas. Enregistrez vos saisies avant de recharger l’application.</p><button type="button" onClick={async () => {
                         if (!window.confirm("Cela va effacer le cache et recharger l'application. Continuer ?")) return;
 
                         try {
@@ -507,28 +410,13 @@ const Settings = () => {
                             console.error("Update failed:", error);
                             window.location.reload();
                         }
-                    }}
-                    className="block mx-auto mt-2 text-xs text-blue-400 hover:text-blue-300 underline"
-                >
-                    Forcer la mise à jour
-                </button>
-            </div>
+                    }} className="min-h-11 rounded-lg bg-blue-700 px-4 py-2 font-semibold text-white">Forcer la mise à jour</button></section>}
+    </div>;
+};
 
-            <CompanyPerformanceSettings />
-                <PushReminderSettings key={currentCompanyId + ':' + currentUser?.id} />
-            {/* Admin Preferences */}
-            <PreferencesPanel userId={currentUser?.id} />
-
-            {/* Logout (Admin) */}
-            <button
-                onClick={handleLogout}
-                className="w-full py-4 bg-red-50 hover:bg-red-100 text-red-600 rounded-2xl font-bold border border-red-200 transition-all active:scale-95 flex items-center justify-center gap-3"
-            >
-                <LogOut size={20} />
-                Se déconnecter
-            </button>
-        </div>
-    );
+const Settings = () => {
+    const {currentCompanyId,currentUser,companyRoleLoading}=useAppContext();
+    return <SettingsContent key={String(currentCompanyId)+':'+String(currentUser?.id)+':'+String(currentUser?.role)+':'+String(companyRoleLoading)}/>;
 };
 
 export default Settings;
