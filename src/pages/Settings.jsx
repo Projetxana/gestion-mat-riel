@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { useAppContext } from '../context/AppContext';
 import { Shield, Users, LogOut, Utensils, Coffee, MapPin, BarChart3, Briefcase, Settings as SettingsIcon, BellRing, Building2, UserCircle, RefreshCw, ChevronRight, ArrowLeft, Search } from 'lucide-react';
@@ -144,6 +144,9 @@ const SettingsTile = ({ icon: Icon, title, description, onClick }) => (
 const SettingsContent = () => {
     const { users, currentUser, companyInfo, dbError, logout, saasSession, companyRoleLoading, currentCompanyId } = useAppContext();
     const [section, setSection] = useState('home');
+    const headingRef=useRef(null);
+    const navigated=useRef(false);
+    useEffect(()=>{if(navigated.current){headingRef.current?.focus();headingRef.current?.scrollIntoView({block:'start'});}},[section]);
     const [memberSearch, setMemberSearch] = useState('');
     const [roleFilter, setRoleFilter] = useState('all');
     const [visibleMembers, setVisibleMembers] = useState(15);
@@ -178,7 +181,7 @@ const SettingsContent = () => {
     }, [section, currentCompanyId, companyRoleLoading, currentUser?.role]);
 
     const removeCompanyMember = async (member, profile) => {
-        if (!isCompanyAdmin || !currentCompanyId || removeBusy) return;
+        if (!isCompanyAdmin || !currentCompanyId || removeBusy || inviteBusy) return;
         if (member.user_id === saasSession?.user?.id) return;
         const displayName = profile?.name || profile?.email || member.user_id;
         if (!window.confirm(`Retirer ${displayName} de cette entreprise ?\n\nSon accès sera révoqué. Son historique restera conservé.`)) return;
@@ -201,7 +204,7 @@ const SettingsContent = () => {
 
     const sendInvite = async (event) => {
         event.preventDefault();
-        if (inviteBusy || !isCompanyAdmin || !currentCompanyId) return;
+        if (inviteBusy || removeBusy || !isCompanyAdmin || !currentCompanyId) return;
         setInviteBusy(true);
         setInviteMessage('');
         try {
@@ -244,6 +247,7 @@ const SettingsContent = () => {
     const pushEnabled=import.meta.env.VITE_BUILDTRACK_PUSH_ENABLED === 'true';
     const go = next => {
         if (inviteBusy || removeBusy) return;
+        navigated.current=true;
         setSection(next);
         setInviteOpen(false);
         setInviteMessage('');
@@ -269,7 +273,7 @@ const SettingsContent = () => {
     return <div className="mx-auto max-w-5xl space-y-5 pb-8 text-slate-100">
         <header className="space-y-1">
             {activeSection!=='home'&&<button type="button" onClick={()=>go('home')} disabled={inviteBusy||!!removeBusy} className="mb-2 flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-semibold text-blue-200 hover:bg-slate-800 disabled:opacity-50"><ArrowLeft size={18} aria-hidden="true"/> Tous les paramètres</button>}
-            <h1 className="text-2xl font-bold sm:text-3xl">{currentSection?.title||'Paramètres'}</h1>
+            <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-bold sm:text-3xl focus:outline-none">{currentSection?.title||'Paramètres'}</h1>
             <p className="text-sm text-slate-300">{companyInfo?.name||'Votre entreprise'} · {isCompanyAdmin?'Administration':'Espace employé'}</p>
         </header>
         {dbError&&<div role="alert" className="rounded-xl border border-red-700 bg-red-950/40 p-3 text-sm text-red-200"><Shield size={16} className="inline mr-2"/>Erreur de connexion : {dbError}</div>}
@@ -286,24 +290,24 @@ const SettingsContent = () => {
                         <Users className="text-green-600" size={24} />
                         Membres de l’entreprise
                     </h2>
-                    <button type="button" onClick={() => setInviteOpen(x => !x)} className="min-h-11 bg-blue-600 text-white rounded-lg px-4 py-2 font-semibold">+ Ajouter un utilisateur</button>
+                    <button type="button" aria-expanded={inviteOpen} disabled={inviteBusy} onClick={() => setInviteOpen(x => !x)} className="min-h-11 bg-blue-600 text-white rounded-lg px-4 py-2 font-semibold">+ Ajouter un utilisateur</button>
                 </div>
 
                 {inviteOpen && (
                     <form onSubmit={sendInvite} className="mb-6 rounded-xl border border-blue-100 bg-blue-50 p-4 space-y-3">
                         <p className="font-semibold text-slate-900">Inviter un nouvel employé</p>
                         <p className="text-sm text-slate-600">Un courriel d’invitation sera envoyé. Aucun mot de passe n’est créé dans BuildTrack.</p>
-                        <input required minLength={2} maxLength={120} placeholder="Nom complet" value={inviteForm.name} onChange={e => setInviteForm(f => ({ ...f, name: e.target.value }))} className="w-full rounded-lg border p-3" />
-                        <input required type="email" placeholder="Courriel" value={inviteForm.email} onChange={e => setInviteForm(f => ({ ...f, email: e.target.value }))} className="w-full rounded-lg border p-3" />
+                        <input required minLength={2} maxLength={120} aria-label="Nom complet" placeholder="Nom complet" value={inviteForm.name} onChange={e => setInviteForm(f => ({ ...f, name: e.target.value }))} className="w-full rounded-lg border p-3" />
+                        <input required type="email" aria-label="Courriel" placeholder="Courriel" value={inviteForm.email} onChange={e => setInviteForm(f => ({ ...f, email: e.target.value }))} className="w-full rounded-lg border p-3" />
                         <label className="block text-sm">Niveau</label>
-                        <select value={inviteForm.level} onChange={e => setInviteForm(f => ({ ...f, level: e.target.value }))} className="w-full rounded-lg border p-3">
+                        <select aria-label="Niveau" value={inviteForm.level} onChange={e => setInviteForm(f => ({ ...f, level: e.target.value }))} className="w-full rounded-lg border p-3">
                             <option value="apprenti">Apprenti</option><option value="compagnon">Compagnon</option><option value="chef_equipe">Chef d'équipe</option>
                         </select>
                         <label className="block text-sm">Accès</label>
-                        <select value={inviteForm.role} onChange={e => setInviteForm(f => ({ ...f, role: e.target.value }))} className="w-full rounded-lg border p-3">
+                        <select aria-label="Accès" value={inviteForm.role} onChange={e => setInviteForm(f => ({ ...f, role: e.target.value }))} className="w-full rounded-lg border p-3">
                             <option value="member">Employé</option><option value="admin">Administrateur</option>
                         </select>
-                        <button disabled={inviteBusy || !currentCompanyId} type="submit" className="rounded-lg bg-blue-600 text-white px-4 py-3 disabled:opacity-50">{inviteBusy ? 'Envoi…' : 'Envoyer l’invitation'}</button>
+                        <button disabled={inviteBusy || !!removeBusy || !currentCompanyId} type="submit" className="rounded-lg bg-blue-600 text-white px-4 py-3 disabled:opacity-50">{inviteBusy ? 'Envoi…' : 'Envoyer l’invitation'}</button>
                         {inviteMessage && <p role="status" className="text-sm text-slate-700">{inviteMessage}</p>}
                     </form>
                 )}
@@ -315,56 +319,23 @@ const SettingsContent = () => {
                     <label><span className="sr-only">Filtrer par rôle</span><select value={roleFilter} onChange={e=>{setRoleFilter(e.target.value);setVisibleMembers(15);}} className="min-h-11 w-full rounded-lg border border-slate-300 px-3 text-slate-900"><option value="all">Tous les rôles</option><option value="admin">Administrateurs</option><option value="member">Employés</option></select></label>
                 </div>
                 {!membersLoading&&<p role="status" className="mb-3 text-sm text-slate-600">{filteredMembers.length} sur {companyMembers.length} membre(s)</p>}
-                <div className="overflow-x-auto">
-                    <table className="w-full min-w-[620px] text-left border-collapse text-sm">
-                        <thead>
-                            <tr className="border-b border-slate-100 text-slate-500 text-sm">
-                                <th className="py-4 px-4 font-semibold">Nom</th>
-                                <th className="py-4 px-4 font-semibold">Email</th>
-                                <th className="py-4 px-4 font-semibold">Niveau</th>
-                                <th className="py-4 px-4 font-semibold">Rôle</th>
-                                <th className="py-4 px-4 font-semibold text-right">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {filteredMembers.slice(0,visibleMembers).map((member) => {
-                                const user = users.find(u => u.auth_user_id === member.user_id);
-                                return (
-                                <tr key={member.user_id} className="border-b border-slate-50 hover:bg-slate-50/80 transition-colors">
-                                    <td className="py-4 px-4 font-medium text-slate-900">{user?.name || 'Compte invité'}</td>
-                                    <td className="py-4 px-4 text-slate-500">{user?.email || '—'}</td>
-                                    <td className="py-4 px-4">
-                                        {user?.level && (
-                                            <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-slate-100 text-slate-600 border border-slate-200">
-                                                {user?.level}
-                                            </span>
-                                        )}
-                                    </td>
-                                    <td className="py-4 px-4">
-                                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${member.role === 'admin'
-                                            ? 'bg-blue-50 text-blue-700 border-blue-100'
-                                            : 'bg-slate-50 text-slate-600 border-slate-100'
-                                            }`}>
-                                            {member.role === 'admin' ? 'Administrateur' : 'Employé'}
-                                        </span>
-                                    </td>
-                                    <td className="py-4 px-4 text-right text-xs">
-                                        {member.user_id === saasSession?.user?.id ? (
-                                            <span className="text-slate-400">Votre compte</span>
-                                        ) : (
-                                            <button type="button" disabled={!!removeBusy}
-                                                onClick={() => removeCompanyMember(member, user)}
-                                                className="min-h-11 rounded-lg border border-red-200 px-3 py-2 text-red-700 hover:bg-red-50 disabled:opacity-50">
-                                                {removeBusy === member.user_id ? 'Retrait…' : 'Retirer'}
-                                            </button>
-                                        )}
-                                    </td>
-                                </tr>
-                                );
-                            })}
-                        </tbody>
-                    </table>
-                </div>
+                <ul className="divide-y divide-slate-200 rounded-xl border border-slate-200" aria-label="Utilisateurs de l’entreprise">
+                    {filteredMembers.slice(0,visibleMembers).map(member=>{
+                        const user=users.find(u=>u.auth_user_id===member.user_id);
+                        const self=member.user_id===saasSession?.user?.id;
+                        return <li key={member.user_id} className="flex flex-col gap-3 p-3 sm:flex-row sm:items-center sm:justify-between sm:p-4">
+                            <div className="min-w-0 flex-1">
+                                <p className="font-semibold break-words">{user?.name||'Compte invité'}</p>
+                                <p className="text-sm text-slate-600 break-all">{user?.email||'Courriel non disponible'}</p>
+                                {user?.level&&<p className="mt-1 text-xs text-slate-600">{user.level}</p>}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-3">
+                                <span className={member.role==='admin'?'rounded-md bg-blue-50 px-2 py-1 text-xs font-medium text-blue-800':'rounded-md bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700'}>{member.role==='admin'?'Administrateur':'Employé'}</span>
+                                {self?<span className="text-xs text-slate-600">Votre compte</span>:<button type="button" disabled={!!removeBusy||inviteBusy} aria-label={'Retirer '+(user?.name||user?.email||'ce membre')} onClick={()=>removeCompanyMember(member,user)} className="min-h-11 rounded-lg border border-red-200 px-3 text-sm text-red-700 hover:bg-red-50 disabled:opacity-50">{removeBusy===member.user_id?'Retrait…':'Retirer'}</button>}
+                            </div>
+                        </li>;
+                    })}
+                </ul>
                 {!membersLoading&&!filteredMembers.length&&<p className="py-4 text-sm text-slate-600">Aucun membre correspondant.</p>}
                 {filteredMembers.length>visibleMembers&&<button type="button" onClick={()=>setVisibleMembers(n=>n+15)} className="mt-3 min-h-11 w-full rounded-lg border border-slate-300 text-sm font-semibold text-blue-700">Afficher plus de membres</button>}
             </div>
