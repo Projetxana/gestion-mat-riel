@@ -3,6 +3,7 @@ import { planPurchaseBatch, summarizePurchaseBatch } from '../utils/unifiedPurch
 import { readDigitalPdf } from '../utils/digitalPdfReader';
 import { fetchUnifiedPurchasePdf } from '../utils/unifiedPurchaseCommit';
 import PurchasePdfPreview from './PurchasePdfPreview';
+import PurchaseEmailInbox from './PurchaseEmailInbox';
 
 const labels = {
     ready: 'Prêt', confirm: 'Confirmation requise', review: 'À vérifier',
@@ -126,6 +127,8 @@ export default function UnifiedPurchaseInbox({ site, commitDocument, history, pe
         void runBatch(null, [entry]);
     };
     return <section className="space-y-3 rounded-xl border border-slate-700 p-4" aria-label="Importation des achats">
+        {import.meta.env.VITE_BUILDTRACK_EMAIL_INBOX_ENABLED === 'true' &&
+            <PurchaseEmailInbox key={scope} site={site} commitDocument={commitDocument} onSaved={onSaved} />}
         <h3 className="font-semibold">Déposer les PDF fournisseurs</h3>
         <p className="text-sm text-slate-300">Jusqu’à 30 PDF. Les documents vérifiés sont enregistrés automatiquement.</p>
         <div className="rounded-lg border border-dashed border-blue-500 p-3"
