@@ -1,8 +1,16 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.90.0';
 import PostalMime from 'npm:postal-mime@4.2.1';
-import { MAX_EMAIL_BYTES, readBounded, sha256, verifyEmail, pdfAttachment } from '../_shared/purchaseEmailProtocol.js';
+import { MAX_EMAIL_BYTES, readBounded, sha256, verifyEmail, pdfAttachment, validSender, validRecipient } from '../_shared/purchaseEmailProtocol.js';
 
-const reply=(status:number,body:Record<string,unknown>)=>Response.json(body,{status});
+const reply=(status:number,body:Record<string,unknown>)=>{
+  if(status>=400)console.warn('BT_EMAIL_INGRESS_REJECTED',JSON.stringify({status,reason:body.error}));
+  return Response.json(body,{status});
+};
+const authReject=(reason:string)=>{
+  // Only a fixed diagnostic category; never log keys, signatures, digests, addresses or MIME.
+  console.warn('BT_EMAIL_AUTH_REJECTED',reason);
+  return reply(401,{error:'unauthorized'});
+};
 Deno.serve(async request=>{
   if(request.method!=='POST')return reply(405,{error:'method'});
   const secret=Deno.env.get('BUILDTRACK_EMAIL_INGRESS_SECRET')||'';
@@ -12,13 +20,18 @@ Deno.serve(async request=>{
   const recipient=request.headers.get('x-bt-recipient')||'';
   const ts=request.headers.get('x-bt-timestamp')||'';
   const sig=request.headers.get('x-bt-signature')||'';
-  if(sender!==pilotSender||!/^\d{13}$/.test(ts)||Math.abs(Date.now()-Number(ts))>300000||
-     !/^[a-f0-9]{64}$/.test(sig))return reply(401,{error:'unauthorized'});
+  if(!sender||!recipient||!ts||!sig)return authReject('missing_header');
+  if(!validSender(sender))return authReject('sender_format');
+  if(sender!==pilotSender)return authReject('sender_mismatch');
+  if(!validRecipient(recipient))return authReject('recipient_format');
+  if(!/^\d{13}$/.test(ts))return authReject('timestamp_format');
+  if(Math.abs(Date.now()-Number(ts))>300000)return authReject('timestamp_window');
+  if(!/^[a-f0-9]{64}$/.test(sig))return authReject('signature_format');
   if(Number(request.headers.get('content-length'))>MAX_EMAIL_BYTES)return reply(413,{error:'oversize'});
   let raw;
   try{raw=await readBounded(request.body);}catch{return reply(413,{error:'invalid_body'});}
   const digest=await sha256(raw);
-  if(!await verifyEmail(secret,ts,sender,recipient,digest,sig))return reply(401,{error:'unauthorized'});
+  if(!await verifyEmail(secret,ts,sender,recipient,digest,sig))return authReject('hmac_mismatch');
   try{
     const db=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,{auth:{persistSession:false}});
     const {data:route,error:routeError}=await db.from('bt_purchase_email_routes')
