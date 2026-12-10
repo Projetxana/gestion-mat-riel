@@ -63,7 +63,7 @@ export default {
   await env.EMAIL_BUCKET.put(path,raw,{httpMetadata:{contentType:'message/rfc822'},customMetadata:{recipient,receivedAt:new Date().toISOString()}});
   const ts=String(Date.now());
   const signature=await signEmail(env.BUILDTRACK_EMAIL_INGRESS_SECRET,ts,sender,recipient,digest);
-  const response=await fetch(endpoint,{method:'POST',redirect:'error',headers:{
+  const response=await fetch(endpoint,{method:'POST',redirect: 'manual',headers:{
     'content-type':'message/rfc822','x-bt-sender':sender,'x-bt-recipient':recipient,'x-bt-timestamp':ts,'x-bt-signature':signature
   },body:raw,signal:AbortSignal.timeout(20000)});
   if(!response.ok){
