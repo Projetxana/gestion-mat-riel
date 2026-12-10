@@ -8,7 +8,7 @@ CREATE TABLE public.bt_purchase_email_routes (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE FUNCTION public.bt_purchase_email_validate_route() RETURNS trigger
-LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $
+LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $route$
 BEGIN
   IF TG_OP='UPDATE' AND (NEW.address IS DISTINCT FROM OLD.address OR NEW.company_id IS DISTINCT FROM OLD.company_id OR NEW.site_id IS DISTINCT FROM OLD.site_id) THEN
     RAISE EXCEPTION 'Email route identity is immutable';
@@ -17,7 +17,7 @@ BEGIN
     SELECT 1 FROM public.sites s WHERE s.id=NEW.site_id AND s.company_id=NEW.company_id
   ) THEN RAISE EXCEPTION 'Invalid tenant/site scope'; END IF;
   RETURN NEW;
-END $;
+END $route$;
 REVOKE ALL ON FUNCTION public.bt_purchase_email_validate_route() FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.bt_purchase_email_validate_route() TO service_role;
 CREATE TRIGGER bt_purchase_email_route_validate BEFORE INSERT OR UPDATE ON public.bt_purchase_email_routes
