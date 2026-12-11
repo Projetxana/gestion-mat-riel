@@ -5,6 +5,9 @@ import { Shield, Users, LogOut, Utensils, Coffee, MapPin, BarChart3, Briefcase, 
 import { supabase } from '../supabaseClient';
 import { useUserPreferences } from '../hooks/useUserPreferences';
 import CompanyPerformanceSettings from '../components/CompanyPerformanceSettings';
+import AtoomIntegrationDemo from '../components/AtoomIntegrationDemo';
+import OperationalPreferenceEditor from '../components/OperationalPreferenceEditor';
+import {operationalPreferencesEnabled} from '../hooks/useOperationalProjects';
 import PushReminderSettings from '../components/PushReminderSettings';
 
 import pkg from '../../package.json';
@@ -142,8 +145,11 @@ const SettingsTile = ({ icon: Icon, title, description, onClick }) => (
 );
 
 const SettingsContent = () => {
-    const { users, currentUser, companyInfo, dbError, logout, saasSession, companyRoleLoading, currentCompanyId } = useAppContext();
+    const { users, sites, currentUser, companyInfo, dbError, logout, saasSession, companyRoleLoading, currentCompanyId } = useAppContext();
     const [section, setSection] = useState('home');
+    const [memberEdit,setMemberEdit]=useState(null);
+    const [siteEdit,setSiteEdit]=useState(null);
+    const [siteSearch,setSiteSearch]=useState('');
     const headingRef=useRef(null);
     const navigated=useRef(false);
     useEffect(()=>{if(navigated.current){headingRef.current?.focus();headingRef.current?.scrollIntoView({block:'start'});}},[section]);
@@ -249,6 +255,7 @@ const SettingsContent = () => {
         if (inviteBusy || removeBusy) return;
         navigated.current=true;
         setSection(next);
+        setMemberEdit(null);setSiteEdit(null);setSiteSearch('');
         setInviteOpen(false);
         setInviteMessage('');
         setMemberSearch('');
@@ -261,6 +268,8 @@ const SettingsContent = () => {
         {key:'company',icon:Building2,title:'Entreprise',description:'Identité et informations de la société'},
         {key:'users',icon:Users,title:'Utilisateurs et accès',description:'Inviter, rechercher et gérer les accès'},
         {key:'reminders',icon:BellRing,title:'Rappels des heures',description:'Horaires, fermetures et historique des envois'},
+        ...(operationalPreferencesEnabled?[{key:'categories',icon:Briefcase,title:'Chantier, service et inspections',description:'Classer les projets pour le pointage'}]:[]),
+        ...(import.meta.env.VITE_BUILDTRACK_ATOOM_DEMO==='true'?[{key:'atoom',icon:Briefcase,title:'Intégration Atoom',description:'Simulation de rapprochement'}]:[]),
         {key:'performance',icon:BarChart3,title:'Performance et outils',description:'IPMO, validation des heures et journal'},
     ];
     const personalSections=[
@@ -331,8 +340,10 @@ const SettingsContent = () => {
                             </div>
                             <div className="flex flex-wrap items-center gap-3">
                                 <span className={member.role==='admin'?'rounded-md bg-blue-50 px-2 py-1 text-xs font-medium text-blue-800':'rounded-md bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700'}>{member.role==='admin'?'Administrateur':'Employé'}</span>
+                                {operationalPreferencesEnabled&&<button type="button" aria-expanded={memberEdit===member.user_id} onClick={()=>setMemberEdit(old=>old===member.user_id?null:member.user_id)} className="min-h-11 rounded-lg border border-slate-300 px-3 text-sm font-semibold text-blue-700">Affectation</button>}
                                 {self?<span className="text-xs text-slate-600">Votre compte</span>:<button type="button" disabled={!!removeBusy||inviteBusy} aria-label={'Retirer '+(user?.name||user?.email||'ce membre')} onClick={()=>removeCompanyMember(member,user)} className="min-h-11 rounded-lg border border-red-200 px-3 text-sm text-red-700 hover:bg-red-50 disabled:opacity-50">{removeBusy===member.user_id?'Retrait…':'Retirer'}</button>}
                             </div>
+                            {operationalPreferencesEnabled&&memberEdit===member.user_id&&<OperationalPreferenceEditor key={currentCompanyId+':'+member.user_id} companyId={currentCompanyId} targetId={member.user_id} kind="employee"/>}
                         </li>;
                     })}
                 </ul>
@@ -346,6 +357,13 @@ const SettingsContent = () => {
 
 
         </>}
+        {isCompanyAdmin&&operationalPreferencesEnabled&&activeSection==='categories'&&<section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-6 text-slate-900 space-y-3">
+            <p className="text-sm text-slate-600">Classez les projets actifs. Les projets non classés restent visibles dans Tous.</p>
+            <input type="search" aria-label="Rechercher un chantier" placeholder="Rechercher un chantier…" value={siteSearch} onChange={e=>setSiteSearch(e.target.value)} className="min-h-11 w-full rounded-lg border border-slate-300 px-3"/>
+            {(sites||[]).filter(site=>String(site.company_id)===String(currentCompanyId)&&site.status==='active'&&site.name.toLowerCase().includes(siteSearch.toLowerCase())).slice(0,50).map(site=><div key={site.id} className="rounded-lg border border-slate-200 p-3 space-y-2"><button type="button" aria-expanded={siteEdit===site.id} onClick={()=>setSiteEdit(old=>old===site.id?null:site.id)} className="flex min-h-11 w-full items-center justify-between gap-2 text-left font-semibold">{site.name}<ChevronRight size={18}/></button>{siteEdit===site.id&&<OperationalPreferenceEditor key={currentCompanyId+':'+site.id} companyId={currentCompanyId} targetId={site.id} kind="site"/>}</div>)}
+            <p className="text-xs text-slate-600">50 premiers résultats au maximum. Affinez la recherche si nécessaire.</p>
+        </section>}
+        {isCompanyAdmin&&import.meta.env.VITE_BUILDTRACK_ATOOM_DEMO==='true'&&activeSection==='atoom'&&<AtoomIntegrationDemo/>}
         {activeSection==='reminders'&&(isCompanyAdmin||pushEnabled)&&<PushReminderSettings key={currentCompanyId + ':' + currentUser?.id} />}
         {isCompanyAdmin&&activeSection==='performance'&&<div className="space-y-4"><CompanyPerformanceSettings/><section className="space-y-3"><h2 className="text-sm font-semibold">Accès aux outils de gestion</h2><Link to="/timetracking/validation" className="flex min-h-11 items-center justify-between rounded-xl border border-slate-700 bg-slate-900 p-4">Validation des heures <ChevronRight size={18}/></Link><Link to="/journal" className="flex min-h-11 items-center justify-between rounded-xl border border-slate-700 bg-slate-900 p-4">Journal <ChevronRight size={18}/></Link></section></div>}
         {!isCompanyAdmin&&activeSection==='preferences'&&<PreferencesPanel userId={currentUser?.id}/>}

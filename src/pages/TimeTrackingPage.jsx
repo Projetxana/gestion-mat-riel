@@ -8,9 +8,11 @@ import AdminHoursView from '../modules/hours_v2/AdminHoursView';
 import LeaderHoursView from '../modules/hours_v2/LeaderHoursView';
 
 import SmartCorrectionPopup from '../components/SmartCorrectionPopup';
+import {useOperationalProjects} from '../hooks/useOperationalProjects';
+import OperationalProjectFilter from '../components/OperationalProjectFilter';
 import { useUserPreferences } from '../hooks/useUserPreferences';
 
-const TimeTracking = () => {
+const EmployeeTimeTracking = () => {
     const {
         timeSessions,
         sites,
@@ -25,10 +27,7 @@ const TimeTracking = () => {
     const navigate = useNavigate();
     const location = useLocation();
 
-    // --- HOURS V2 LOGIC ---
-    if (currentUser?.role === 'admin') {
-        return <AdminHoursView />;
-    }
+    const operational=useOperationalProjects({sites,companyId:currentCompanyId,userId:currentUser?.id});
     const isLeader = currentUser?.role === 'leader';
     const { preferences } = useUserPreferences(currentUser?.id);
 
@@ -153,11 +152,11 @@ const TimeTracking = () => {
     // --- EFFECTS ---
 
     useEffect(() => {
-        if (location.state?.autoSelectSiteId && viewMode === 'INITIAL') {
+        if (location.state?.autoSelectSiteId && viewMode === 'INITIAL' && operational.all.some(site=>String(site.id)===String(location.state.autoSelectSiteId))) {
             handleSelectSite(location.state.autoSelectSiteId);
             window.history.replaceState({}, document.title);
         }
-    }, [location.state, viewMode]);
+    }, [location.state, viewMode, operational.all]);
 
     useEffect(() => {
         const active = timeSessions.find(s =>
@@ -199,6 +198,7 @@ const TimeTracking = () => {
     // --- ACTIONS ---
 
     const handleSelectSite = (id) => {
+        if(!operational.all.some(site=>String(site.id)===String(id)))return;
         setSelectedSiteId(id);
         setSelectedTaskId('');
         setViewMode('WIZARD_TASK');
@@ -223,6 +223,7 @@ const TimeTracking = () => {
     };
 
     const doStartSession = async (sectionId, correction) => {
+        if(!operational.all.some(site=>String(site.id)===String(selectedSiteId))){alert('Ce projet n’est plus disponible.');setViewMode('WIZARD_SITE');return;}
         setIsSubmitting(true);
         const result = await startTimeSession(selectedSiteId, sectionId, correction);
         setIsSubmitting(false);
@@ -326,7 +327,7 @@ const TimeTracking = () => {
 
     // 2. WIZARD STEP 1: SITE
     if (viewMode === 'WIZARD_SITE') {
-        const activeSites = sites.filter(s => s.status === 'active').sort((a, b) => a.name.localeCompare(b.name));
+        const activeSites = operational.visible;
         return (
             <div className="max-w-md mx-auto pb-24 flex flex-col h-[calc(100vh-140px)]">
                 <div className="flex items-center gap-2 mb-6">
@@ -335,6 +336,7 @@ const TimeTracking = () => {
                     </button>
                     <h2 className="text-xl font-bold text-slate-800">Choisir le chantier</h2>
                 </div>
+                <OperationalProjectFilter model={operational}/>
                 <div className="flex-1 overflow-y-auto space-y-3 pb-4">
                     {activeSites.map(site => (
                         <button
@@ -679,4 +681,10 @@ const TimeTracking = () => {
     return <div className="p-8 text-center text-slate-400">Loading...</div>;
 };
 
+const TimeTracking=()=>{
+ const {currentUser,currentCompanyId,companyRoleLoading}=useAppContext();
+ if(companyRoleLoading||!currentCompanyId||!currentUser?.role)return <p role="status" className="p-4 text-slate-300">Chargement des permissions…</p>;
+ if(currentUser.role==='admin')return <AdminHoursView/>;
+ return <EmployeeTimeTracking key={String(currentCompanyId)+':'+String(currentUser.id)}/>;
+};
 export default TimeTracking;
