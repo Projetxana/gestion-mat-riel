@@ -34,7 +34,7 @@ INSERT INTO public.bt_employee_assignments VALUES ('10000000-0000-0000-0000-0000
  ON CONFLICT(company_id,user_id) DO UPDATE SET assignment=excluded.assignment;
 UPDATE public.bt_employee_assignments SET assignment='inspection' WHERE user_id='00000000-0000-0000-0000-000000000004';
 INSERT INTO public.bt_site_categories VALUES ('10000000-0000-0000-0000-000000000001',1,'inspection');
-DO $ BEGIN
+DO $$ BEGIN
  IF (SELECT count(*) FROM public.bt_employee_assignments)<>2 THEN RAISE EXCEPTION 'Admin read failed'; END IF;
  IF (SELECT assignment FROM public.bt_employee_assignments WHERE user_id='00000000-0000-0000-0000-000000000004')<>'inspection' THEN RAISE EXCEPTION 'Inspection assignment failed'; END IF;
  IF (SELECT category FROM public.bt_site_categories WHERE site_id=1)<>'inspection' THEN RAISE EXCEPTION 'Inspection category failed'; END IF;

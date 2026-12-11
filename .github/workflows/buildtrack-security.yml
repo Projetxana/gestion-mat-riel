@@ -87,3 +87,4 @@ jobs:
         env:
           VITE_BUILDTRACK_PUSH_ENABLED: 'true'
           VITE_BUILDTRACK_OPERATIONAL_PREFERENCES: 'true'
+          VITE_BUILDTRACK_ATOOM_DEMO: 'true'
