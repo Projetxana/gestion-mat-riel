@@ -152,11 +152,11 @@ const EmployeeTimeTracking = () => {
     // --- EFFECTS ---
 
     useEffect(() => {
-        if (location.state?.autoSelectSiteId && viewMode === 'INITIAL') {
+        if (location.state?.autoSelectSiteId && viewMode === 'INITIAL' && operational.all.some(site=>String(site.id)===String(location.state.autoSelectSiteId))) {
             handleSelectSite(location.state.autoSelectSiteId);
             window.history.replaceState({}, document.title);
         }
-    }, [location.state, viewMode]);
+    }, [location.state, viewMode, operational.all]);
 
     useEffect(() => {
         const active = timeSessions.find(s =>
