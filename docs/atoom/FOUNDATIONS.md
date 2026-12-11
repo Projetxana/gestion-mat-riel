@@ -3,7 +3,7 @@ Base: production fea968d. Audit read-only dated 2026-12-11 (Atoom 13). Only synt
  
 ## Decisions
 - Scope each association by BuildTrack company + Atoom instance + external company + environment. IDs from TEST and PROD must never mix.
-- Read field allowlists only. Projects have stable external IDs; name-based suggestions must be reviewed. Unknown teams and phases are reviewed. Teams 1 construction, 6/7 service; do not use is_fsm. Manual classification wins. Service stage 6 hidden; 7/archived/templates/no timesheets hidden; construction billing policy undecided. No deletion or disabling based on missing/partial snapshots.
+- Read field allowlists only. Projects have stable external IDs; name-based suggestions must be reviewed. Unknown teams and phases are reviewed. Teams 1 construction (Chantier), 6 service, 7 inspection; do not use is_fsm. Manual classification wins. Service/inspection stage 6 hidden (inspection rule proposed, confirm before live activation); 7/archived/templates/no timesheets hidden; construction billing policy undecided. No deletion or disabling based on missing/partial snapshots.
 - Pointage filters are preferences; default all for legacy unclassified users. Existing status/company controls remain.
 - Hours preview accepts explicit canonical approved employee net minutes, date local to work, cutover, verified mapping and task membership. It does not calculate authoritative duration from time_sessions yet. No write fields guessed; no auto retry or real send.
 - Pagination caps 300, defaults 50, shrinks on truncation; rejects duplicate IDs, malformed cursor, and incomplete totals. Offset pagination is not a transactional snapshot; production needs reconciliation of linked IDs and bounded retries before applying any change.

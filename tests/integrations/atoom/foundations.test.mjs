@@ -10,14 +10,14 @@ import {simulateProjectSnapshot} from '../../../src/integrations/atoom/snapshot.
 import {data,scope} from './fixtures.js';
 const provider=createMockProvider(data);
 test('classification uses team, not is_fsm; unknown and override handled',()=>{
- assert.equal(classifyProject(1).category,'construction');assert.equal(classifyProject(6).category,'service');assert.equal(classifyProject(7).category,'service');assert.equal(classifyProject(null).reviewRequired,true);assert.equal(classifyProject(6,'construction').source,'manual');assert.throws(()=>classifyProject(6,'admin'));
+ assert.equal(classifyProject(1).category,'construction');assert.equal(classifyProject(6).category,'service');assert.equal(classifyProject(7).category,'inspection');assert.equal(classifyProject(null).reviewRequired,true);assert.equal(classifyProject(6,'construction').source,'manual');assert.throws(()=>classifyProject(6,'admin'));
 });
 test('snapshot covers archived, templates, unknown phases, and excludes other tenant',async()=>{
  const rows=await simulateProjectSnapshot(provider,scope,{pageSize:2});
  assert.equal(rows.length,9);
  const get=id=>rows.find(r=>r.externalId===id);
  assert.equal(get(1).availability,'available');assert.equal(get(2).availability,'hidden');assert.equal(get(3).availability,'available');assert.equal(get(4).availability,'review');assert.equal(get(5).availability,'hidden');assert.equal(get(7).availability,'hidden');assert.equal(get(8).availability,'hidden');assert.equal(get(9).availability,'review');assert.equal(get(10).availability,'review');
- assert.equal(get(6),undefined);assert.equal(get(1).category,'construction');
+ assert.equal(get(6),undefined);assert.equal(get(1).category,'construction');assert.equal(get(3).category,'inspection');
 });
 test('service reopens after billing; manual override takes precedence',()=>{
  const row=data['project.project'][1];
@@ -78,4 +78,23 @@ test('taskless service is allowed only under explicit policy; no fake external t
  const noTask={...entry,taskId:null,taskRequired:false};
  assert.equal(Object.hasOwn(previewTimesheet({...args,entry:noTask,taskLink:null}).remoteCandidate,'task_id'),false);
  assert.throws(()=>previewTimesheet({...args,entry:{...noTask,taskRequired:undefined},taskLink:null}));
+});
+
+test('inspection is a separate category, follows proposed billing lifecycle and can be overridden',()=>{
+ const row=data['project.project'][2];
+ assert.equal(normalizeProject(row,scope,7).category,'inspection');
+ assert.equal(normalizeProject({...row,stage_id:{id:6}},scope,7).availability,'hidden');
+ assert.equal(normalizeProject({...row,stage_id:{id:3}},scope,7).availability,'available');
+ assert.equal(normalizeProject(row,scope,6,'inspection').category,'inspection');
+});
+test('all three teams independently filter and can switch freely within the tenant',()=>{
+ const categories=['construction','service','inspection'];
+ const sites=categories.map((project_category,i)=>({id:i+1,company_id:'tenant-a',status:'active',project_category,name:project_category}));
+ sites.push({id:4,company_id:'tenant-a',status:'active',name:'Legacy'},{id:5,company_id:'tenant-b',status:'active',project_category:'inspection',name:'Foreign'});
+ for(const [i,category] of categories.entries()){
+  assert.equal(defaultProjectFilter(category),category);
+  assert.deepEqual(selectableProjects(sites,{companyId:'tenant-a',filter:category}).map(s=>s.id),[i+1]);
+ }
+ assert.equal(defaultProjectFilter('mixed'),'all');
+ assert.equal(selectableProjects(sites,{companyId:'tenant-a'}).length,4);
 });

@@ -1,8 +1,8 @@
 import React,{useEffect,useState} from 'react';
 import {supabase} from '../supabaseClient';
 const configurations={
- employee:{table:'bt_employee_assignments',id:'user_id',field:'assignment',fallback:'mixed',label:'Affectation principale',options:[['mixed','Polyvalent'],['service','Service et inspections'],['construction','Construction']]},
- site:{table:'bt_site_categories',id:'site_id',field:'category',fallback:'unclassified',label:'Catégorie du projet',options:[['unclassified','Non classé'],['service','Service et inspections'],['construction','Construction']]}
+ employee:{table:'bt_employee_assignments',id:'user_id',field:'assignment',fallback:'mixed',label:'Affectation principale',options:[['mixed','Polyvalent'],['construction','Chantier'],['service','Service'],['inspection','Inspections']]},
+ site:{table:'bt_site_categories',id:'site_id',field:'category',fallback:'unclassified',label:'Catégorie du projet',options:[['unclassified','Non classé'],['construction','Chantier'],['service','Service'],['inspection','Inspections']]}
 };
 export default function OperationalPreferenceEditor({companyId,targetId,kind}){
  const c=configurations[kind];

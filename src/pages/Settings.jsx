@@ -267,7 +267,7 @@ const SettingsContent = () => {
         {key:'company',icon:Building2,title:'Entreprise',description:'Identité et informations de la société'},
         {key:'users',icon:Users,title:'Utilisateurs et accès',description:'Inviter, rechercher et gérer les accès'},
         {key:'reminders',icon:BellRing,title:'Rappels des heures',description:'Horaires, fermetures et historique des envois'},
-        ...(operationalPreferencesEnabled?[{key:'categories',icon:Briefcase,title:'Service et construction',description:'Classer les projets pour le pointage'}]:[]),
+        ...(operationalPreferencesEnabled?[{key:'categories',icon:Briefcase,title:'Chantier, service et inspections',description:'Classer les projets pour le pointage'}]:[]),
         {key:'performance',icon:BarChart3,title:'Performance et outils',description:'IPMO, validation des heures et journal'},
     ];
     const personalSections=[

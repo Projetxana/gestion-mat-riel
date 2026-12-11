@@ -6,14 +6,14 @@ CREATE UNIQUE INDEX IF NOT EXISTS bt_atoom_site_scope_unique ON public.sites(com
 CREATE TABLE public.bt_employee_assignments (
  company_id uuid NOT NULL,
  user_id uuid NOT NULL,
- assignment text NOT NULL CHECK (assignment IN ('construction','service','mixed')),
+ assignment text NOT NULL CHECK (assignment IN ('construction','service','inspection','mixed')),
  PRIMARY KEY(company_id,user_id),
  FOREIGN KEY(company_id,user_id) REFERENCES public.company_users(company_id,user_id) ON DELETE CASCADE
 );
 CREATE TABLE public.bt_site_categories (
  company_id uuid NOT NULL,
  site_id bigint NOT NULL,
- category text NOT NULL CHECK (category IN ('construction','service','unclassified')),
+ category text NOT NULL CHECK (category IN ('construction','service','inspection','unclassified')),
  PRIMARY KEY(company_id,site_id),
  FOREIGN KEY(company_id,site_id) REFERENCES public.sites(company_id,id) ON DELETE CASCADE
 );

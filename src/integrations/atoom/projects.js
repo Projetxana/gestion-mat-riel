@@ -1,14 +1,15 @@
 import {positiveId,relationId,requiredText,requiredBool,integrationScope,sameScope} from './contracts.js';
 const operational=new Set([1,2,3,4]);
 const knownStages=new Set([1,2,3,4,6,7]);
-const categories=new Set(['construction','service']);
+const categories=new Set(['construction','service','inspection']);
 export function classifyProject(teamId,override=null){
  if(override!==null&&override!==undefined){
   if(!categories.has(override))throw new Error('Invalid manual classification');
   return {category:override,source:'manual',reviewRequired:false};
  }
  if(teamId===1)return {category:'construction',source:'team',reviewRequired:false};
- if(teamId===6||teamId===7)return {category:'service',source:'team',reviewRequired:false};
+ if(teamId===6)return {category:'service',source:'team',reviewRequired:false};
+ if(teamId===7)return {category:'inspection',source:'team',reviewRequired:false};
  return {category:'unclassified',source:'unknown',reviewRequired:true};
 }
 export function normalizeProject(row,scope,teamId,override=null){
@@ -23,7 +24,7 @@ export function normalizeProject(row,scope,teamId,override=null){
  // availability until the company chooses a rule. Unknown stages fail closed.
  let availability='review';
  if(!active||template||!allowTimesheets||stageId===7)availability='hidden';
- else if(classification.category==='service'&&stageId===6)availability='hidden';
+ else if(['service','inspection'].includes(classification.category)&&stageId===6)availability='hidden';
  else if(!classification.reviewRequired&&operational.has(stageId))availability='available';
  return {scope:context,externalId:positiveId(row.id),number:requiredText(row.project_sequence,'project number'),name:requiredText(row.name,'project name'),stageId,teamId,active,template,allowTimesheets,...classification,reviewRequired:classification.reviewRequired||!knownStages.has(stageId)||availability==='review',availability};
 }
