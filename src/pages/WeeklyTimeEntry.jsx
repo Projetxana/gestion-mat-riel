@@ -2,6 +2,8 @@ import React, { useState, useMemo } from 'react';
 import { useAppContext } from '../context/AppContext';
 import { supabase } from '../supabaseClient';
 import { ArrowLeft, ChevronLeft, ChevronRight, Plus, Trash2, Copy, Clock, CheckCircle, Info } from 'lucide-react';
+import {useOperationalProjects} from '../hooks/useOperationalProjects';
+import OperationalProjectFilter from '../components/OperationalProjectFilter';
 import { useNavigate } from 'react-router-dom';
 import { parseLocalizedHours, isValidQuarterHour, formatHoursHHMM, normalizeHoursInput, stepQuarterHour } from '../utils/quarterHours';
 
@@ -58,10 +60,13 @@ const WeeklyTimeEntry = () => {
     const entriesCache = React.useRef({});
 
     const weekDays = useMemo(() => getWeekDays(weekStart), [weekStart]);
-    const activeSites = useMemo(() =>
-        sites.filter(s => s.status === 'active').sort((a, b) => a.name.localeCompare(b.name)),
-        [sites]
-    );
+    const operational=useOperationalProjects({sites,companyId:currentCompanyId,userId:currentUser?.id});
+    const activeSites=operational.visible;
+    const availableIds=new Set(operational.all.map(s=>String(s.id)));
+    const siteOptions=entry=>{
+        const chosen=sites.find(s=>String(s.id)===String(entry.siteId)&&String(s.company_id)===String(currentCompanyId));
+        return chosen&&!activeSites.some(s=>String(s.id)===String(chosen.id))?[chosen,...activeSites]:activeSites;
+    };
 
     // Initialize empty entries for a week
     function initWeekEntries(start) {
@@ -297,6 +302,7 @@ const WeeklyTimeEntry = () => {
             alert('Les heures doivent être saisies par tranches de 15 minutes : 7,25 ; 7,5 ; 7,75, etc. (maximum 24 h par entrée).');
             return;
         }
+        if(Object.values(entries).flat().some(e=>!e.saved&&isValidQuarterHour(parseLocalizedHours(e.hours))&&e.siteId&&!availableIds.has(String(e.siteId)))){alert('Un projet sélectionné n’est plus disponible. Choisissez un autre projet.');return;}
         const valid = getValidEntries();
         if (valid.length === 0) {
             alert('Aucune entrée valide à enregistrer.');
@@ -397,6 +403,7 @@ const WeeklyTimeEntry = () => {
                 </button>
             </div>
 
+            <OperationalProjectFilter model={operational}/>
             {/* Day cards */}
             <div className="space-y-3">
                 {weekDays.map((day, dayIdx) => {
@@ -508,7 +515,7 @@ const WeeklyTimeEntry = () => {
                                                     className="w-full px-2 py-2 text-xs rounded-lg bg-slate-800/60 border border-slate-700/50 text-slate-200 truncate"
                                                 >
                                                     <option value="">Chantier...</option>
-                                                    {activeSites.map(s => (
+                                                    {siteOptions(entry).map(s => (
                                                         <option key={s.id} value={s.id}>{s.name}</option>
                                                     ))}
                                                 </select>
