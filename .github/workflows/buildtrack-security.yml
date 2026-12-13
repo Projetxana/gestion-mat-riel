@@ -114,6 +114,12 @@ jobs:
           psql -h 127.0.0.1 -U postgres -d buildtrack_atoom_collision_test -v ON_ERROR_STOP=1 -f tests/atoom-calendar-collision-postgres.sql
           bash -n tests/atoom-calendar-concurrency.sh
           bash tests/atoom-calendar-concurrency.sh buildtrack_atoom_collision_test
+      - name: Atoom integrated approval and outbox flow (isolated PostgreSQL 17)
+        env:
+          PGPASSWORD: fixture-only
+        run: |
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE buildtrack_atoom_integrated_test"
+          psql -h 127.0.0.1 -U postgres -d buildtrack_atoom_integrated_test -v ON_ERROR_STOP=1 -f tests/atoom-integrated-postgres.sql
       - name: Validate operator backup script syntax
         run: bash -n scripts/backup-buildtrack-prod.sh
       - name: Recovery drill (local fabricated database only)
