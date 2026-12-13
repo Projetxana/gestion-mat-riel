@@ -1,3 +1,4 @@
+import {runSimulationCycle} from './cycleRunner.js';
 // Pure HTTP boundary, dependency injected for tests. No Atoom transport.
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const uuid=v=>typeof v==='string'&&UUID.test(v);
@@ -6,6 +7,7 @@ const validDate=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.is
 const exact=(o,keys)=>o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).every(k=>keys.includes(k));
 const actions={
  status:{role:'admin',fields:[],parse:()=>({})},
+ run_simulation_cycle:{role:'admin',fields:['slot'],parse:b=>['morning','afternoon'].includes(b.slot)?{}:null},
  stage_calendar_week:{role:'admin',fields:['runId','weekStart'],rpc:'bt_atoom_stage_calendar_week',parse:b=>uuid(b.runId)&&validDate(b.weekStart)&&new Date(b.weekStart+'T00:00Z').getUTCDay()===1?{p_project_run:b.runId,p_week:b.weekStart}:null},
  stage_morning_directory:{role:'admin',fields:['runId'],rpc:'bt_atoom_stage_morning_directory',parse:b=>uuid(b.runId)?{p_project_run:b.runId}:null},
  stage_morning_projects:{role:'admin',fields:[],rpc:'bt_atoom_stage_morning_projects',parse:()=>({})},
@@ -54,7 +56,7 @@ async function readBody(req){
  const bytes=new Uint8Array(n);let at=0;for(const part of parts){bytes.set(part,at);at+=part.byteLength;}
  return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
 }
-export function createHandler({config,authenticate,membership,integration,rpc,status,readProjects,readDirectory,readCalendar}){
+export function createHandler({config,authenticate,membership,integration,rpc,status,readProjects,readDirectory,readCalendar,clock=()=>new Date()}){
  return async req=>{
   const origin=req.headers.get('origin'),allowed=origin===config.origin;
   const headers={'content-type':'application/json','cache-control':'no-store','vary':'Origin',...(allowed?{'access-control-allow-origin':origin,'access-control-allow-headers':'authorization, apikey, content-type, x-client-info','access-control-allow-methods':'POST, OPTIONS'}:{})};
@@ -80,6 +82,10 @@ export function createHandler({config,authenticate,membership,integration,rpc,st
    const scope=await integration(body.companyId,body.integrationId);
    if(!scope||scope.environment!=='simulation'||scope.enabled!==false)return reply(403,{error:'scope_denied'});
    if(body.action==='status')return reply(200,{mode:'simulation',...(await status(token,body.companyId,body.integrationId))});
+   if(body.action==='run_simulation_cycle'){
+    const result=await runSimulationCycle({companyId:body.companyId,integrationId:body.integrationId,actor,integration:scope,slot:body.slot,now:clock(),readProjects,readDirectory,readCalendar,rpc});
+    return reply(200,{mode:'simulation',result});
+   }
    const common=body.action==='apply_mappings'?{p_company_id:body.companyId,p_integration_id:body.integrationId}:{p_company:body.companyId,p_integration:body.integrationId};
    if(['stage_morning_projects','stage_afternoon_projects'].includes(body.action)){
     if(typeof readProjects!=='function')throw Error('Source unavailable');

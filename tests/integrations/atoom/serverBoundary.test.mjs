@@ -121,3 +121,11 @@ test('calendar stage uses server mappings and source, no browser suggestions',as
  assert.equal((await admin.handler(request(body))).status,200);
  assert.equal(admin.calls[0].name,'bt_atoom_stage_calendar_week');assert.equal(admin.calls[0].args.p_actor,actor);assert.equal(admin.calls[0].args.p_issues.length,1);
 });
+
+test('cycle is admin only and clock is server controlled',async()=>{
+ const body={action:'run_simulation_cycle',companyId,integrationId,slot:'afternoon'};
+ const member=fixture();assert.equal((await member.handler(request(body))).status,403);
+ const admin=fixture({membership:async()=> 'admin',clock:()=>new Date('2026-12-12T17:59Z')});
+ assert.equal((await admin.handler(request({...body,now:'2026-12-12T18:00Z'}))).status,400);
+ const response=await admin.handler(request(body));assert.equal(response.status,200);assert.equal((await response.json()).result.state,'not_due');assert.equal(admin.calls.length,0);
+});
