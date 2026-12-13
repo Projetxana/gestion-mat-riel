@@ -29,7 +29,8 @@ BEGIN
  IF public.bt_atoom_process_approval(c,i,8001)<>'blocked' THEN RAISE EXCEPTION 'Mapped approval not staged'; END IF;
  SELECT id INTO STRICT first_id FROM public.bt_timesheet_outbox WHERE company_id=c AND integration_id=i AND session_id=8001;
  IF public.bt_atoom_process_approval(c,i,8001)<>'blocked' OR (SELECT count(*) FROM public.bt_timesheet_outbox WHERE session_id=8001)<>1 THEN RAISE EXCEPTION 'Approval replay not idempotent'; END IF;
- IF public.bt_atoom_process_approval(c,i,8002)<>'review_required' OR NOT EXISTS(SELECT 1 FROM public.bt_atoom_approval_processing WHERE session_id=8002 AND reason='mapping_missing') THEN RAISE EXCEPTION 'Missing mapping not visible'; END IF;
+ IF public.bt_atoom_process_approval(c,i,8002)<>'review_required' THEN RAISE EXCEPTION 'Unmapped approval was not held'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.bt_atoom_approval_processing WHERE session_id=8002 AND reason='mapping_missing') THEN RAISE EXCEPTION 'Missing mapping not visible: %',(SELECT reason FROM public.bt_atoom_approval_processing WHERE session_id=8002); END IF;
  IF EXISTS(SELECT 1 FROM public.bt_timesheet_outbox WHERE session_id=8002) THEN RAISE EXCEPTION 'Unmapped session staged'; END IF;
 END $test$;
 RESET ROLE;
