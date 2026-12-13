@@ -3,6 +3,7 @@ import { useAppContext } from '../context/AppContext';
 import { supabase } from '../supabaseClient';
 import { ArrowLeft, ChevronLeft, ChevronRight, Plus, Trash2, Copy, Clock, CheckCircle, Info } from 'lucide-react';
 import {useOperationalProjects} from '../hooks/useOperationalProjects';
+import WeeklyPlanningDemo from '../components/WeeklyPlanningDemo';
 import OperationalProjectFilter from '../components/OperationalProjectFilter';
 import { useNavigate } from 'react-router-dom';
 import { parseLocalizedHours, isValidQuarterHour, formatHoursHHMM, normalizeHoursInput, stepQuarterHour } from '../utils/quarterHours';
@@ -403,6 +404,7 @@ const WeeklyTimeEntry = () => {
                 </button>
             </div>
 
+            {import.meta.env.VITE_BUILDTRACK_ATOOM_PLANNING_DEMO==='true'&&<WeeklyPlanningDemo key={String(currentCompanyId)+':'+String(currentUser?.id)+':'+formatDateISO(weekStart)} weekStart={formatDateISO(weekStart)}/>}
             <OperationalProjectFilter model={operational}/>
             {/* Day cards */}
             <div className="space-y-3">
