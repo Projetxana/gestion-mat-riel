@@ -21,6 +21,7 @@ BEGIN
  FOR w IN SELECT d::date FROM generate_series(timestamp '2026-11-23',timestamp '2027-01-04',interval '7 days') d LOOP
   IF w<>'2026-12-21' THEN PERFORM public.bt_atoom_stage_calendar_week(c,i,a,aft,w,'[]','[]',0); END IF;
  END LOOP;
+ IF EXISTS(SELECT 1 FROM public.bt_atoom_calendar_slot_runs mc JOIN public.bt_atoom_calendar_slot_runs ac ON ac.company_id=mc.company_id AND ac.integration_id=mc.integration_id AND ac.week_start=mc.week_start JOIN public.bt_integration_runs mr ON mr.id=mc.calendar_run_id JOIN public.bt_integration_runs ar ON ar.id=ac.calendar_run_id WHERE mc.project_run_id=m AND ac.project_run_id=aft AND mc.week_start<>'2026-12-21' AND ar.started_at<=mr.started_at) THEN RAISE EXCEPTION 'Calendar publication chronology not monotonic'; END IF;
  res:=public.bt_atoom_finish_simulation_cycle(c,i,a,aft);
  IF res->>'state'<>'incomplete' OR (res->>'publishedWeeks')::integer<>6 OR (res->>'incompleteWeeks')::integer<>1 OR (res->>'missingWeeks')::integer<>0 THEN RAISE EXCEPTION 'Incomplete afternoon incorrectly reported: %',res; END IF;
  IF NOT EXISTS(SELECT 1 FROM public.bt_atoom_sync_slots WHERE company_id=c AND integration_id=i AND slot='morning' AND state='complete') OR NOT EXISTS(SELECT 1 FROM public.bt_atoom_sync_slots WHERE company_id=c AND integration_id=i AND slot='afternoon' AND state='incomplete') THEN RAISE EXCEPTION 'Persisted cycle status mismatch'; END IF;

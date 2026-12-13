@@ -47,7 +47,8 @@ BEGIN
  WHERE cr.company_id=p_company AND cr.integration_id=p_integration AND cr.week_start=p_week AND (sr.work_date,CASE sr.slot WHEN 'morning' THEN 0 ELSE 1 END)>(slot_run.work_date,CASE slot_run.slot WHEN 'morning' THEN 0 ELSE 1 END)) THEN RAISE EXCEPTION 'Superseded calendar slot'; END IF;
  SELECT id INTO latest_directory FROM public.bt_integration_runs WHERE company_id=p_company AND integration_id=p_integration AND kind='employees' AND state='complete' ORDER BY started_at DESC,id DESC LIMIT 1;
  IF latest_directory IS NULL THEN RAISE EXCEPTION 'Employee directory required'; END IF;
- INSERT INTO public.bt_integration_runs(company_id,integration_id,kind,state) VALUES(p_company,p_integration,'calendar','running') RETURNING id INTO v_run;
+ -- Transaction now() is constant across all publications in a batch.
+ INSERT INTO public.bt_integration_runs(company_id,integration_id,kind,state,started_at) VALUES(p_company,p_integration,'calendar','running',clock_timestamp()) RETURNING id INTO v_run;
  INSERT INTO public.bt_atoom_calendar_weeks(company_id,integration_id,run_id,week_start) VALUES(p_company,p_integration,v_run,p_week);
  FOR item IN SELECT value FROM jsonb_array_elements(p_rows) LOOP
   IF jsonb_typeof(item)<>'object' OR coalesce(jsonb_typeof(item->'needsReview'),'')<>'boolean' THEN RAISE EXCEPTION 'Invalid suggestion'; END IF;
