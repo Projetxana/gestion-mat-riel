@@ -6,6 +6,12 @@ const validDate=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.is
 const exact=(o,keys)=>o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).every(k=>keys.includes(k));
 const actions={
  status:{role:'admin',fields:[],parse:()=>({})},
+ stage_morning_projects:{role:'admin',fields:[],rpc:'bt_atoom_stage_morning_projects',parse:()=>({})},
+ apply_project_snapshot:{role:'admin',fields:['runId','choices'],rpc:'bt_atoom_apply_project_snapshot',parse:b=>{
+  if(!uuid(b.runId)||!Array.isArray(b.choices)||b.choices.length<1||b.choices.length>100)return null;
+  const ids=new Set();for(const c of b.choices){if(!exact(c,['externalId','action','expectedName'])||!bigint(c.externalId)||ids.has(c.externalId)||!['create','update'].includes(c.action)|| (c.action==='create'?c.expectedName!=null:typeof c.expectedName!=='string'||!c.expectedName.trim()||c.expectedName.length>512))return null;ids.add(c.externalId);}
+  return {p_run:b.runId,p_choices:b.choices};
+ }},
  process_approvals:{role:'admin',fields:['limit'],rpc:'bt_atoom_process_batch',parse:b=>Number.isInteger(b.limit)&&b.limit>=1&&b.limit<=25?{p_limit:b.limit}:null},
  apply_mappings:{role:'admin',fields:['runId','choices'],rpc:'bt_atoom_apply_reviewed_links',parse:b=>{
   if(!uuid(b.runId)||!Array.isArray(b.choices)||b.choices.length<1||b.choices.length>300)return null;
@@ -45,7 +51,7 @@ async function readBody(req){
  const bytes=new Uint8Array(n);let at=0;for(const part of parts){bytes.set(part,at);at+=part.byteLength;}
  return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
 }
-export function createHandler({config,authenticate,membership,integration,rpc,status}){
+export function createHandler({config,authenticate,membership,integration,rpc,status,readProjects}){
  return async req=>{
   const origin=req.headers.get('origin'),allowed=origin===config.origin;
   const headers={'content-type':'application/json','cache-control':'no-store','vary':'Origin',...(allowed?{'access-control-allow-origin':origin,'access-control-allow-headers':'authorization, apikey, content-type, x-client-info','access-control-allow-methods':'POST, OPTIONS'}:{})};
@@ -72,6 +78,12 @@ export function createHandler({config,authenticate,membership,integration,rpc,st
    if(!scope||scope.environment!=='simulation'||scope.enabled!==false)return reply(403,{error:'scope_denied'});
    if(body.action==='status')return reply(200,{mode:'simulation',...(await status(token,body.companyId,body.integrationId))});
    const common=body.action==='apply_mappings'?{p_company_id:body.companyId,p_integration_id:body.integrationId}:{p_company:body.companyId,p_integration:body.integrationId};
+   if(body.action==='stage_morning_projects'){
+    if(typeof readProjects!=='function')throw Error('Source unavailable');
+    const rows=await readProjects({companyId:body.companyId,integration:scope});
+    if(!Array.isArray(rows)||rows.length>10000)throw Error('Invalid source result');
+    extra.p_rows=rows;extra.p_expected=rows.length;
+   }
    const result=await rpc(a.rpc,{...common,p_actor:actor,...extra});
    if(result.error)return reply(result.conflict?409:400,{error:'operation_refused'});
    return reply(200,{mode:'simulation',result:result.data});

@@ -67,3 +67,24 @@ test('bounded manual approval processing requires admin and forwards verified ac
  for(const limit of [0,26,'20',1.5])assert.equal((await admin.handler(request({...body,limit}))).status,400);
  assert.equal(admin.calls.length,1);
 });
+
+test('morning staging reads only server source, requires administrator and rejects browser rows and time',async()=>{
+ const body={action:'stage_morning_projects',companyId,integrationId};
+ let reads=0;const rows=[{externalId:'101'}],readProjects=async()=>{reads++;return rows;};
+ const member=fixture({readProjects});assert.equal((await member.handler(request(body))).status,403);assert.equal(reads,0);
+ const admin=fixture({membership:async()=> 'admin',readProjects});
+ assert.equal((await admin.handler(request({...body,rows}))).status,400);
+ assert.equal((await admin.handler(request({...body,p_now:'2026-12-11T11:00Z'}))).status,400);
+ assert.equal((await admin.handler(request(body))).status,200);assert.equal(reads,1);
+ assert.deepEqual(admin.calls[0],{name:'bt_atoom_stage_morning_projects',args:{p_company:companyId,p_integration:integrationId,p_actor:actor,p_rows:rows,p_expected:1}});
+ const fail=fixture({membership:async()=> 'admin',readProjects:async()=>{throw Error('source unavailable');}});
+ assert.equal((await fail.handler(request(body))).status,503);assert.equal(fail.calls.length,0);
+});
+test('explicit project apply forwards reviewed choices, rejects arbitrary fields and duplicate IDs',async()=>{
+ const admin=fixture({membership:async()=> 'admin'});
+ const body={action:'apply_project_snapshot',companyId,integrationId,runId:suggestionId,choices:[{externalId:'101',action:'update',expectedName:'Alpha'}]};
+ assert.equal((await admin.handler(request(body))).status,200);assert.equal(admin.calls[0].name,'bt_atoom_apply_project_snapshot');
+ assert.equal((await admin.handler(request({...body,choices:[{externalId:'101',action:'update'}]}))).status,400);
+ assert.equal((await admin.handler(request({...body,choices:[{externalId:'101',action:'create',name:'Injected'}]}))).status,400);
+ assert.equal((await admin.handler(request({...body,choices:[...body.choices,...body.choices]}))).status,400);
+});

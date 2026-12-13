@@ -1,6 +1,7 @@
 // No SDK dependency: fixed Supabase Auth and PostgREST endpoints, verified token.
 // Never deploy to the existing production project.
 import {createHandler,isIsolatedConfig} from './handler.js';
+import {readSyntheticProjects} from './projectSource.js';
 const config={
  enabled:Deno.env.get('BT_ATOOM_SIMULATION_API_ENABLED')||'',
  url:Deno.env.get('SUPABASE_URL')||'',
@@ -28,6 +29,7 @@ async function count(table:string,company:string,integration:string,token:string
 }
 Deno.serve(createHandler({
  config,
+ readProjects:readSyntheticProjects,
  authenticate:async(token:string)=>{
   const r=await call('/auth/v1/user',anon,token);
   if(r.status===401||r.status===403)return null;
@@ -39,8 +41,8 @@ Deno.serve(createHandler({
   return Array.isArray(a)&&a.length===1?a[0].role:null;
  },
  integration:async(company:string,integration:string)=>{
-  const a=await rows('bt_integrations',{select:'environment,enabled',company_id:'eq.'+company,id:'eq.'+integration,limit:'2'},service,service);
-  return Array.isArray(a)&&a.length===1?a[0]:null;
+  const a=await rows('bt_integrations',{select:'environment,enabled,instance_key,external_company_id',company_id:'eq.'+company,id:'eq.'+integration,limit:'2'},service,service);
+  return Array.isArray(a)&&a.length===1?{environment:a[0].environment,enabled:a[0].enabled,instanceKey:a[0].instance_key,externalCompanyId:a[0].external_company_id}:null;
  },
  rpc:async(name:string,args:Record<string,unknown>)=>{
   const r=await call('/rest/v1/rpc/'+name,service,service,{method:'POST',body:JSON.stringify(args)});
