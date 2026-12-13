@@ -1,0 +1,17 @@
+# Planning intelligent — foundation (simulation)
+Read-only audit dated 2026-12-11. Source calendar.event. The audit identifies 76 structured events, 70 with project, structured assignments only since August 2026. The old format and planning.slot are not reliable project assignments. The calendar cannot prove work performed. No Atoom contact or real record copied.
+ 
+## Design
+- New scoped contact alias registry: Atoom instance/environment/company + res.partner ID -> hr.employee ID -> existing BuildTrack member mapping. Many aliases per employee; one employee per contact. Admin review; never infer from participant list, owner, private address, title or name.
+- Calendar occurrence identifiers are strings (numeric or virtual recurrence). Do not reuse readAllPages integer ordering for calendar. Real adapter needs calendar-specific pagination ordered by start and a tested stable tie-break, overlap window UTC and completeness verification; no transport implemented.
+- Two proposed reads per day with service/inspection sync. Reconcile a complete rolling window J-14 through J+28 (extends audit J-7 to cover late weekly entry), plus selected older weeks on demand. Missing events are candidates for withdrawal only after complete authorized snapshot; do not remove accepted suggestions or time sessions. No cancellation inferred from incomplete results.
+- Local work date America/Toronto, full seven-day weekly view. Preserve textual occurrence ID and employee/date in scoped suggestion key. All-day events require review until date semantics confirmed. Multiple days: propose each local date, leave hours blank; no overnight arithmetic. Same day only coherent planned duration; require explicit actual duration compatible with BuildTrack increments.
+- Exact or near duplicate flagged; distinct IDs preserved. Same-project repeats flagged for review, never infer report or cancellation. Existing time entries for same employee/project/date shown to avoid duplicate entry; do not infer completion from date +/-1 or external time history. Confirmation, linking to an existing entry or dismissal must be explicit. Keep original validated records independent from calendar updates.
+- Closed service/inspection projects may be suggested for historical work; must pass explicit historical entry policy, not reopen current pointage. Tasklist SERVICE ET INSPECTIONS is only a candidate; confirm whether tasklist ID can be used in Atoom timesheets. Existing task matching excludes containers; no automatic bypass.
+- Allowlist excludes description, phone, on-site contact, participant list, owner, private HR fields and freeform location. Title and structured work address are potentially personal; restrict to assigned employee/admin, retention to be defined. No calendar data in client logs.
+ 
+## Implemented
+Pure normalization, contact mapping, scoped suggestion generation, Toronto dates, duplicate/repeat flags, existing-entry hints and tests on fictional data. No persistence, no UI integration, no scheduler, no live auth, no write or confirmation path. Future implementation must make suggestion confirmation atomic with time-session creation and check duplicate claims server-side; test concurrent confirmation and historical entry handling. Do not treat partial sample records as a verified complete live response.
+ 
+## Existing work
+Keep lot 4 mapping persistence and durable timesheet outbox on critical path. Planning feature optional and independent of the core integration. No vendor request needed for simulation.
