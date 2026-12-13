@@ -1,6 +1,7 @@
 // No SDK dependency: fixed Supabase Auth and PostgREST endpoints, verified token.
 // Never deploy to the existing production project.
 import {createHandler,isIsolatedConfig} from './handler.js';
+import {readSyntheticCalendar} from './calendarSource.js';
 import {readSyntheticDirectory} from './directorySource.js';
 import {readSyntheticProjects} from './projectSource.js';
 const config={
@@ -28,10 +29,23 @@ async function count(table:string,company:string,integration:string,token:string
  if(!n||!/^\d+$/.test(n)||!Number.isSafeInteger(Number(n)))throw Error('count missing');
  return Number(n);
 }
+// Fixed service-side mapping reads, no client-selected table or filters.
+async function mappingPages(table:string,select:string,order:string,company:string,integration:string){
+ const all=[];for(let offset=0;offset<100000;offset+=500){
+  const page=await rows(table,{select,order:order+'.asc',company_id:'eq.'+company,integration_id:'eq.'+integration,limit:'500',offset:String(offset)},service,service);
+  if(!Array.isArray(page)||page.length>500)throw Error('Invalid mappings');
+  all.push(...page);if(page.length<500)return all;
+ }
+ throw Error('Mapping page limit');
+}
 Deno.serve(createHandler({
  config,
  readProjects:readSyntheticProjects,
  readDirectory:readSyntheticDirectory,
+ readCalendar:async({companyId,integrationId,integration,weekStart})=>{
+  const [employees,projects,contacts]=await Promise.all([mappingPages('bt_atoom_employee_links','external_id,user_id','external_id',companyId,integrationId),mappingPages('bt_atoom_project_links','external_id,site_id','external_id',companyId,integrationId),mappingPages('bt_atoom_contact_links','partner_id,external_employee_id','partner_id',companyId,integrationId)]);
+  return readSyntheticCalendar({companyId,integration,weekStart,links:{employees,projects,contacts}});
+ },
  authenticate:async(token:string)=>{
   const r=await call('/auth/v1/user',anon,token);
   if(r.status===401||r.status===403)return null;

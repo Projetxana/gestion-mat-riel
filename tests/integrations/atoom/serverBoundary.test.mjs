@@ -110,3 +110,14 @@ test('directory staging is admin only with fixed source and reviewed morning run
  assert.equal(reads,1);assert.equal(admin.calls[0].name,'bt_atoom_stage_morning_directory');
  assert.equal(admin.calls[0].args.p_project_run,suggestionId);assert.equal(admin.calls[0].args.p_actor,actor);assert.equal(admin.calls[0].args.p_employee_count,1);
 });
+
+test('calendar stage uses server mappings and source, no browser suggestions',async()=>{
+ const body={action:'stage_calendar_week',companyId,integrationId,runId:suggestionId,weekStart:'2026-12-07'};
+ const readCalendar=async()=>({suggestions:[],issues:[{eventId:'1',reason:'contact_unmapped'}]});
+ const member=fixture({readCalendar});assert.equal((await member.handler(request(body))).status,403);
+ const admin=fixture({membership:async()=> 'admin',readCalendar});
+ assert.equal((await admin.handler(request({...body,weekStart:'2026-12-08'}))).status,400);
+ assert.equal((await admin.handler(request({...body,suggestions:[]}))).status,400);
+ assert.equal((await admin.handler(request(body))).status,200);
+ assert.equal(admin.calls[0].name,'bt_atoom_stage_calendar_week');assert.equal(admin.calls[0].args.p_actor,actor);assert.equal(admin.calls[0].args.p_issues.length,1);
+});

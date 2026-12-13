@@ -6,6 +6,7 @@ const validDate=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.is
 const exact=(o,keys)=>o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).every(k=>keys.includes(k));
 const actions={
  status:{role:'admin',fields:[],parse:()=>({})},
+ stage_calendar_week:{role:'admin',fields:['runId','weekStart'],rpc:'bt_atoom_stage_calendar_week',parse:b=>uuid(b.runId)&&validDate(b.weekStart)&&new Date(b.weekStart+'T00:00Z').getUTCDay()===1?{p_project_run:b.runId,p_week:b.weekStart}:null},
  stage_morning_directory:{role:'admin',fields:['runId'],rpc:'bt_atoom_stage_morning_directory',parse:b=>uuid(b.runId)?{p_project_run:b.runId}:null},
  stage_morning_projects:{role:'admin',fields:[],rpc:'bt_atoom_stage_morning_projects',parse:()=>({})},
  stage_afternoon_projects:{role:'admin',fields:[],rpc:'bt_atoom_stage_afternoon_projects',parse:()=>({})},
@@ -53,7 +54,7 @@ async function readBody(req){
  const bytes=new Uint8Array(n);let at=0;for(const part of parts){bytes.set(part,at);at+=part.byteLength;}
  return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
 }
-export function createHandler({config,authenticate,membership,integration,rpc,status,readProjects,readDirectory}){
+export function createHandler({config,authenticate,membership,integration,rpc,status,readProjects,readDirectory,readCalendar}){
  return async req=>{
   const origin=req.headers.get('origin'),allowed=origin===config.origin;
   const headers={'content-type':'application/json','cache-control':'no-store','vary':'Origin',...(allowed?{'access-control-allow-origin':origin,'access-control-allow-headers':'authorization, apikey, content-type, x-client-info','access-control-allow-methods':'POST, OPTIONS'}:{})};
@@ -91,6 +92,12 @@ export function createHandler({config,authenticate,membership,integration,rpc,st
     const directory=await readDirectory({companyId:body.companyId,integration:scope});
     if(!Array.isArray(directory?.employees)||!Array.isArray(directory?.tasks)||directory.employees.length>10000||directory.tasks.length>50000)throw Error('Invalid directory result');
     Object.assign(extra,{p_employees:directory.employees,p_tasks:directory.tasks,p_employee_count:directory.employees.length,p_task_count:directory.tasks.length});
+   }
+   if(body.action==='stage_calendar_week'){
+    if(typeof readCalendar!=='function')throw Error('Source unavailable');
+    const calendar=await readCalendar({companyId:body.companyId,integrationId:body.integrationId,integration:scope,weekStart:body.weekStart});
+    if(!Array.isArray(calendar?.suggestions)||!Array.isArray(calendar?.issues)||calendar.suggestions.length>10000||calendar.issues.length>10000)throw Error('Invalid calendar result');
+    Object.assign(extra,{p_rows:calendar.suggestions,p_issues:calendar.issues,p_expected:calendar.suggestions.length});
    }
    const result=await rpc(a.rpc,{...common,p_actor:actor,...extra});
    if(result.error)return reply(result.conflict?409:400,{error:'operation_refused'});
