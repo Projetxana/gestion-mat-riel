@@ -7,6 +7,7 @@ const exact=(o,keys)=>o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).
 const actions={
  status:{role:'admin',fields:[],parse:()=>({})},
  stage_morning_projects:{role:'admin',fields:[],rpc:'bt_atoom_stage_morning_projects',parse:()=>({})},
+ stage_afternoon_projects:{role:'admin',fields:[],rpc:'bt_atoom_stage_afternoon_projects',parse:()=>({})},
  apply_project_snapshot:{role:'admin',fields:['runId','choices'],rpc:'bt_atoom_apply_project_snapshot',parse:b=>{
   if(!uuid(b.runId)||!Array.isArray(b.choices)||b.choices.length<1||b.choices.length>100)return null;
   const ids=new Set();for(const c of b.choices){if(!exact(c,['externalId','action','expectedName'])||!bigint(c.externalId)||ids.has(c.externalId)||!['create','update'].includes(c.action)|| (c.action==='create'?c.expectedName!=null:typeof c.expectedName!=='string'||!c.expectedName.trim()||c.expectedName.length>512))return null;ids.add(c.externalId);}
@@ -78,9 +79,9 @@ export function createHandler({config,authenticate,membership,integration,rpc,st
    if(!scope||scope.environment!=='simulation'||scope.enabled!==false)return reply(403,{error:'scope_denied'});
    if(body.action==='status')return reply(200,{mode:'simulation',...(await status(token,body.companyId,body.integrationId))});
    const common=body.action==='apply_mappings'?{p_company_id:body.companyId,p_integration_id:body.integrationId}:{p_company:body.companyId,p_integration:body.integrationId};
-   if(body.action==='stage_morning_projects'){
+   if(['stage_morning_projects','stage_afternoon_projects'].includes(body.action)){
     if(typeof readProjects!=='function')throw Error('Source unavailable');
-    const rows=await readProjects({companyId:body.companyId,integration:scope});
+    const rows=await readProjects({companyId:body.companyId,integration:scope,slot:body.action==='stage_afternoon_projects'?'afternoon':'morning'});
     if(!Array.isArray(rows)||rows.length>10000)throw Error('Invalid source result');
     extra.p_rows=rows;extra.p_expected=rows.length;
    }

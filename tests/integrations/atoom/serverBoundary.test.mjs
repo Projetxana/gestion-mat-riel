@@ -88,3 +88,14 @@ test('explicit project apply forwards reviewed choices, rejects arbitrary fields
  assert.equal((await admin.handler(request({...body,choices:[{externalId:'101',action:'create',name:'Injected'}]}))).status,400);
  assert.equal((await admin.handler(request({...body,choices:[...body.choices,...body.choices]}))).status,400);
 });
+
+test('afternoon source is selected server-side, not by a user-supplied scope',async()=>{
+ const body={action:'stage_afternoon_projects',companyId,integrationId};let selected;
+ const admin=fixture({membership:async()=> 'admin',readProjects:async a=>{selected=a.slot;return [];}});
+ assert.equal((await admin.handler(request({...body,slot:'morning'}))).status,400);
+ assert.equal((await admin.handler(request(body))).status,200);
+ assert.equal(selected,'afternoon');assert.equal(admin.calls[0].name,'bt_atoom_stage_afternoon_projects');
+ assert.equal(admin.calls[0].args.p_expected,0);
+ const member=fixture({readProjects:async()=>{throw Error('must not read');}});
+ assert.equal((await member.handler(request(body))).status,403);
+});

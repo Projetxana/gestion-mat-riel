@@ -59,6 +59,7 @@ BEGIN
  END IF;
  PERFORM 1 FROM public.bt_integrations WHERE company_id=p_company_id AND id=p_integration_id AND environment='simulation' AND enabled=false;
  IF NOT FOUND THEN RAISE EXCEPTION 'Simulation only'; END IF;
+ PERFORM pg_advisory_xact_lock(hashtextextended('atoom-projects:'||p_company_id::text||':'||p_integration_id::text,0));
  SELECT * INTO STRICT r FROM public.bt_integration_runs WHERE company_id=p_company_id AND integration_id=p_integration_id AND id=p_run_id FOR UPDATE;
  IF r.state<>'complete' OR r.kind NOT IN ('projects','employees','tasks') OR r.row_count IS NULL OR r.row_count<>(SELECT count(*) FROM public.bt_atoom_staged_entities WHERE company_id=p_company_id AND integration_id=p_integration_id AND run_id=p_run_id) THEN
   RAISE EXCEPTION 'Incomplete snapshot';

@@ -11,3 +11,11 @@ test('server synthetic source reads paginated normalized scoped projects includi
 test('test, production, active and invalid company rejected',async()=>{
  for(const o of [{environment:'test'},{environment:'production'},{enabled:true},{externalCompanyId:0},{externalCompanyId:1.1}])await assert.rejects(readSyntheticProjects({...args,integration:{...args.integration,...o}}));
 });
+
+test('afternoon source contains only operational categories and simulates a service closing',async()=>{
+ const r=await readSyntheticProjects({...args,slot:'afternoon'});
+ assert.deepEqual(r.map(x=>x.externalId),['101','105']);
+ assert.ok(r.every(x=>['service','inspection'].includes(x.category)));
+ assert.equal(r[1].stageId,'6');
+ await assert.rejects(readSyntheticProjects({...args,slot:'other'}));
+});
