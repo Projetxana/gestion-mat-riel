@@ -20,6 +20,12 @@ SET ROLE service_role;
 DO $test$
 DECLARE c uuid:='10000000-0000-0000-0000-000000000001'; i uuid:='40000000-0000-0000-0000-000000000001'; first_id uuid;
 BEGIN
+ IF (public.bt_atoom_process_batch(c,i,'00000000-0000-0000-0000-000000000001',20)->>'processed')::integer<>2 THEN RAISE EXCEPTION 'Batch did not process two approvals'; END IF;
+ IF (public.bt_atoom_process_batch(c,i,'00000000-0000-0000-0000-000000000001',20)->>'processed')::integer<>0 THEN RAISE EXCEPTION 'Batch replay processed same audit'; END IF;
+ BEGIN
+  PERFORM public.bt_atoom_process_batch(c,i,'00000000-0000-0000-0000-000000000004',20);
+  RAISE EXCEPTION 'Member batch accepted' USING ERRCODE='XX000';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  IF public.bt_atoom_process_approval(c,i,8001)<>'blocked' THEN RAISE EXCEPTION 'Mapped approval not staged'; END IF;
  SELECT id INTO STRICT first_id FROM public.bt_timesheet_outbox WHERE company_id=c AND integration_id=i AND session_id=8001;
  IF public.bt_atoom_process_approval(c,i,8001)<>'blocked' OR (SELECT count(*) FROM public.bt_timesheet_outbox WHERE session_id=8001)<>1 THEN RAISE EXCEPTION 'Approval replay not idempotent'; END IF;

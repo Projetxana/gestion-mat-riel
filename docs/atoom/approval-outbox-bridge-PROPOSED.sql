@@ -77,4 +77,32 @@ BEGIN
 END $fn$;
 REVOKE ALL ON FUNCTION public.bt_atoom_invalidate_prepared_approval() FROM PUBLIC,anon,authenticated,service_role;
 CREATE TRIGGER bt_atoom_invalidate_prepared_approval AFTER INSERT ON public.bt_atoom_approval_events FOR EACH ROW EXECUTE FUNCTION public.bt_atoom_invalidate_prepared_approval();
+-- Bounded manual worker pass. Processes only new audit events; retry of
+-- already examined mapping issues requires a distinct operator workflow.
+CREATE FUNCTION public.bt_atoom_process_batch(p_company uuid,p_integration uuid,p_actor uuid,p_limit integer DEFAULT 20)
+RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $fn$
+DECLARE v_session bigint; v_state text; n integer:=0; b integer:=0; r integer:=0; x integer:=0;
+BEGIN
+ IF NOT EXISTS(SELECT 1 FROM public.company_users WHERE company_id=p_company AND user_id=p_actor AND role='admin') THEN RAISE EXCEPTION 'Administrator required' USING ERRCODE='42501'; END IF;
+ IF p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 25 THEN RAISE EXCEPTION 'Invalid batch size'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.bt_integrations WHERE company_id=p_company AND id=p_integration AND environment='simulation' AND NOT enabled) THEN RAISE EXCEPTION 'Simulation only'; END IF;
+ -- Only one batch per scoped integration, no blocking global lock.
+ IF NOT pg_try_advisory_xact_lock(hashtextextended('atoom-batch:'||p_company::text||':'||p_integration::text,0)) THEN
+  RETURN jsonb_build_object('processed',0,'blocked',0,'review',0,'excluded',0,'busy',true);
+ END IF;
+ FOR v_session IN
+  SELECT latest.session_id FROM (
+   SELECT DISTINCT ON (e.session_id) e.session_id,e.audit_id FROM public.bt_atoom_approval_events e
+   WHERE e.company_id=p_company AND e.integration_id=p_integration ORDER BY e.session_id,e.audit_id DESC
+  ) latest LEFT JOIN public.bt_atoom_approval_processing p ON p.company_id=p_company AND p.integration_id=p_integration AND p.session_id=latest.session_id
+  WHERE p.audit_id IS DISTINCT FROM latest.audit_id ORDER BY latest.session_id LIMIT p_limit
+ LOOP
+  v_state:=public.bt_atoom_process_approval(p_company,p_integration,v_session);
+  n:=n+1;
+  IF v_state='blocked' THEN b:=b+1; ELSIF v_state='review_required' THEN r:=r+1; ELSE x:=x+1; END IF;
+ END LOOP;
+ RETURN jsonb_build_object('processed',n,'blocked',b,'review',r,'excluded',x,'busy',false);
+END $fn$;
+REVOKE ALL ON FUNCTION public.bt_atoom_process_batch(uuid,uuid,uuid,integer) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.bt_atoom_process_batch(uuid,uuid,uuid,integer) TO service_role;
 COMMIT;

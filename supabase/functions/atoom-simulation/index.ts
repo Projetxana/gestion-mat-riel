@@ -57,7 +57,7 @@ Deno.serve(createHandler({
   // RLS remains active on all administrative reads, even after membership check.
   const list=await rows('bt_integrations',{select:'id',company_id:'eq.'+company,id:'eq.'+integration,limit:'1'},token,anon);
   if(!Array.isArray(list)||list.length!==1)throw Error('scope changed');
-  const names=['projectLinks','employeeLinks','taskLinks','contactLinks','runs','blockedHours','reviewHours','calendarReviews','materializedReviews'];
+  const names=['projectLinks','employeeLinks','taskLinks','contactLinks','runs','blockedHours','reviewHours','calendarReviews','materializedReviews','approvalReviews'];
   const counts=await Promise.all([
    count('bt_atoom_project_links',company,integration,token),
    count('bt_atoom_employee_links',company,integration,token),
@@ -67,7 +67,8 @@ Deno.serve(createHandler({
    count('bt_timesheet_outbox',company,integration,token,{state:'eq.blocked'}),
    count('bt_timesheet_outbox',company,integration,token,{state:'eq.review_required'}),
    count('bt_atoom_calendar_reviews',company,integration,token),
-   count('bt_atoom_calendar_materializations',company,integration,token)
+   count('bt_atoom_calendar_materializations',company,integration,token),
+   count('bt_atoom_approval_processing',company,integration,token,{state:'eq.review_required'})
   ]);
   return {counts:Object.fromEntries(names.map((n,i)=>[n,counts[i]])),outboundEnabled:false};
  }

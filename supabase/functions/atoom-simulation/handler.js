@@ -6,6 +6,7 @@ const validDate=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.is
 const exact=(o,keys)=>o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).every(k=>keys.includes(k));
 const actions={
  status:{role:'admin',fields:[],parse:()=>({})},
+ process_approvals:{role:'admin',fields:['limit'],rpc:'bt_atoom_process_batch',parse:b=>Number.isInteger(b.limit)&&b.limit>=1&&b.limit<=25?{p_limit:b.limit}:null},
  apply_mappings:{role:'admin',fields:['runId','choices'],rpc:'bt_atoom_apply_reviewed_links',parse:b=>{
   if(!uuid(b.runId)||!Array.isArray(b.choices)||b.choices.length<1||b.choices.length>300)return null;
   const ids=new Set();

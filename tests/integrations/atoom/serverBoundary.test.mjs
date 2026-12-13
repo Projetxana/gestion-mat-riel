@@ -57,3 +57,13 @@ test('CORS preflight allows only configured origin, no cache',async()=>{
  assert.equal(r.headers.get('cache-control'),'no-store');
  assert.equal((await f.handler(request(null,{origin:'https://evil.org'},'OPTIONS'))).status,403);
 });
+
+test('bounded manual approval processing requires admin and forwards verified actor',async()=>{
+ const body={action:'process_approvals',companyId,integrationId,limit:20};
+ const member=fixture();assert.equal((await member.handler(request(body))).status,403);assert.equal(member.calls.length,0);
+ const admin=fixture({membership:async()=> 'admin'});
+ assert.equal((await admin.handler(request(body))).status,200);
+ assert.equal(admin.calls[0].name,'bt_atoom_process_batch');assert.equal(admin.calls[0].args.p_actor,actor);assert.equal(admin.calls[0].args.p_limit,20);
+ for(const limit of [0,26,'20',1.5])assert.equal((await admin.handler(request({...body,limit}))).status,400);
+ assert.equal(admin.calls.length,1);
+});
