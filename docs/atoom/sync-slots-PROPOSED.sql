@@ -23,7 +23,7 @@ BEGIN
  IF NOT EXISTS(SELECT 1 FROM public.bt_integrations WHERE company_id=p_company AND id=p_integration AND environment='simulation' AND NOT enabled) THEN RAISE EXCEPTION 'Simulation only'; END IF;
  IF p_slot IS NULL OR p_slot NOT IN ('morning','afternoon') OR p_now IS NULL THEN RAISE EXCEPTION 'Invalid slot'; END IF;
  t:=p_now AT TIME ZONE 'America/Toronto';
- IF t::time<CASE WHEN p_slot='morning' THEN time '06:00' ELSE time '13:00' END THEN RETURN false; END IF;
+ IF t::time < (CASE WHEN p_slot='morning' THEN time '06:00' ELSE time '13:00' END) THEN RETURN false; END IF;
  INSERT INTO public.bt_atoom_sync_slots(company_id,integration_id,work_date,slot,claimed_at) VALUES(p_company,p_integration,t::date,p_slot,p_now) ON CONFLICT DO NOTHING;
  GET DIAGNOSTICS n=ROW_COUNT;
  RETURN n=1;

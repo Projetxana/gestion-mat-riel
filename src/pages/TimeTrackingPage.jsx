@@ -636,7 +636,8 @@ const EmployeeTimeTracking = () => {
                                                 const hours = (now - startTime) / (1000 * 60 * 60);
                                                 const oldTaskName = projectTasks?.find(pt => String(pt.id) === String(activeSession.section_id))?.name
                                                     || `Section #${activeSession.section_id}`;
-                                                const result = await switchTask(activeSession.id, activeSession.site_id, newSectionId);
+                                                if(operational.remoteEnabled&&(operational.availabilityBlocked||!operational.all.some(s=>String(s.id)===String(activeSession.site_id)))){alert('Ce projet n’est plus disponible pour un nouveau pointage. Vous pouvez terminer la saisie en cours.');setIsSwitching(false);return;}
+                                                 const result = await switchTask(activeSession.id, activeSession.site_id, newSectionId);
                                                 if (result.error) {
                                                     alert("Erreur lors du changement de tâche : " + result.error);
                                                     setIsSwitching(false);

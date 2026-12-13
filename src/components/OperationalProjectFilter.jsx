@@ -7,7 +7,7 @@ export default function OperationalProjectFilter({model}){
   </div>
   <input type="search" aria-label="Rechercher un projet" placeholder="Rechercher un projet…" value={model.search} onChange={e=>model.setSearch(e.target.value)} className="min-h-11 w-full rounded-lg border border-slate-600 bg-slate-900 px-3 text-slate-100"/>
   {model.loading&&<p role="status" className="text-sm text-slate-400">Chargement des préférences…</p>}
-  {model.error&&<p role="status" className="text-sm text-amber-400">Préférences indisponibles. Sélectionnez Tous pour retrouver les projets.</p>}
+  {model.error&&<p role="status" className="text-sm text-amber-400">{model.availabilityBlocked?'Disponibilité des projets indisponible. Aucune nouvelle saisie ne peut être proposée. Rechargez la page.':'Préférences indisponibles. Sélectionnez Tous pour retrouver les projets.'}</p>}
   {!model.visible.length&&<p className="text-sm text-slate-400">Aucun projet dans ce filtre. Essayez Tous.</p>}
  </div>;
 }
