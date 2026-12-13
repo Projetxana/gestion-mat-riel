@@ -3,6 +3,9 @@
 -- Synthetic names only. In real baseline users has auth_user_id and name.
 CREATE TABLE IF NOT EXISTS public.users(id bigint PRIMARY KEY,auth_user_id uuid,name text);
 GRANT SELECT ON public.users TO service_role;
+-- Match verified production column metadata; fixture originally omitted task names.
+ALTER TABLE public.project_tasks ADD COLUMN IF NOT EXISTS name text;
+UPDATE public.project_tasks SET name='Tâche fictive '||id::text WHERE name IS NULL;
 \ir ../docs/atoom/admin-mapping-read-PROPOSED.sql
 SET ROLE service_role;
 DO $test$
