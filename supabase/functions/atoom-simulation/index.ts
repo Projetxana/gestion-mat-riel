@@ -1,6 +1,7 @@
 // No SDK dependency: fixed Supabase Auth and PostgREST endpoints, verified token.
 // Never deploy to the existing production project.
 import {createHandler,isIsolatedConfig} from './handler.js';
+import {readSyntheticDirectory} from './directorySource.js';
 import {readSyntheticProjects} from './projectSource.js';
 const config={
  enabled:Deno.env.get('BT_ATOOM_SIMULATION_API_ENABLED')||'',
@@ -30,6 +31,7 @@ async function count(table:string,company:string,integration:string,token:string
 Deno.serve(createHandler({
  config,
  readProjects:readSyntheticProjects,
+ readDirectory:readSyntheticDirectory,
  authenticate:async(token:string)=>{
   const r=await call('/auth/v1/user',anon,token);
   if(r.status===401||r.status===403)return null;

@@ -99,3 +99,14 @@ test('afternoon source is selected server-side, not by a user-supplied scope',as
  const member=fixture({readProjects:async()=>{throw Error('must not read');}});
  assert.equal((await member.handler(request(body))).status,403);
 });
+
+test('directory staging is admin only with fixed source and reviewed morning run',async()=>{
+ const body={action:'stage_morning_directory',companyId,integrationId,runId:suggestionId};
+ let reads=0;const readDirectory=async()=>{reads++;return {employees:[{externalId:'201'}],tasks:[]};};
+ const member=fixture({readDirectory});assert.equal((await member.handler(request(body))).status,403);assert.equal(reads,0);
+ const admin=fixture({membership:async()=> 'admin',readDirectory});
+ assert.equal((await admin.handler(request({...body,employees:[]}))).status,400);
+ assert.equal((await admin.handler(request(body))).status,200);
+ assert.equal(reads,1);assert.equal(admin.calls[0].name,'bt_atoom_stage_morning_directory');
+ assert.equal(admin.calls[0].args.p_project_run,suggestionId);assert.equal(admin.calls[0].args.p_actor,actor);assert.equal(admin.calls[0].args.p_employee_count,1);
+});

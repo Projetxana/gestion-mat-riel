@@ -64,6 +64,7 @@ BEGIN
  IF r.state<>'complete' OR r.kind NOT IN ('projects','employees','tasks') OR r.row_count IS NULL OR r.row_count<>(SELECT count(*) FROM public.bt_atoom_staged_entities WHERE company_id=p_company_id AND integration_id=p_integration_id AND run_id=p_run_id) THEN
   RAISE EXCEPTION 'Incomplete snapshot';
  END IF;
+ IF r.kind IN ('employees','tasks') AND EXISTS(SELECT 1 FROM public.bt_integration_runs newer WHERE newer.company_id=p_company_id AND newer.integration_id=p_integration_id AND newer.kind=r.kind AND newer.state='complete' AND (newer.started_at,newer.id)>(r.started_at,r.id)) THEN RAISE EXCEPTION 'Superseded directory snapshot'; END IF;
  IF p_choices IS NULL OR jsonb_typeof(p_choices)<>'array' THEN RAISE EXCEPTION 'Invalid choices'; END IF;
  IF jsonb_array_length(p_choices) NOT BETWEEN 1 AND 300 OR jsonb_array_length(p_choices)<>(SELECT count(DISTINCT x->>'externalId') FROM jsonb_array_elements(p_choices) AS x) THEN RAISE EXCEPTION 'Duplicate or invalid choices'; END IF;
  FOR item IN SELECT value FROM jsonb_array_elements(p_choices) LOOP
@@ -76,6 +77,7 @@ BEGIN
    IF NOT EXISTS(SELECT 1 FROM public.bt_atoom_project_links WHERE company_id=p_company_id AND integration_id=p_integration_id AND external_id=v_external AND site_id=v_site) THEN RAISE EXCEPTION 'Project already linked differently'; END IF;
   ELSIF r.kind='employees' THEN
    v_user:=v_local::uuid;v_local:=v_user::text;
+   IF NOT EXISTS(SELECT 1 FROM public.company_users WHERE company_id=p_company_id AND user_id=v_user AND role='member') THEN RAISE EXCEPTION 'Employee membership required' USING ERRCODE='42501'; END IF;
    INSERT INTO public.bt_atoom_employee_links(company_id,integration_id,external_id,user_id) VALUES(p_company_id,p_integration_id,v_external,v_user) ON CONFLICT DO NOTHING;
    IF NOT EXISTS(SELECT 1 FROM public.bt_atoom_employee_links WHERE company_id=p_company_id AND integration_id=p_integration_id AND external_id=v_external AND user_id=v_user) THEN RAISE EXCEPTION 'Employee already linked differently'; END IF;
   ELSE
