@@ -1,9 +1,10 @@
 import React,{useEffect,useMemo,useState} from 'react';
 import {loadDemo} from '../integrations/atoom/demo.js';
+import {previewReconciliation,applyReconciliationSimulation} from '../integrations/atoom/reconcile.js';
 import {validateSelections} from '../integrations/atoom/matching.js';
 const labels={construction:'Chantier',service:'Service',inspection:'Inspections',unclassified:'Non classé'};
 export default function AtoomIntegrationDemo(){
- const [data,setData]=useState(null),[error,setError]=useState(''),[tab,setTab]=useState('projects'),[choices,setChoices]=useState({projects:{},employees:{},tasks:{}});
+ const [data,setData]=useState(null),[error,setError]=useState(''),[tab,setTab]=useState('projects'),[choices,setChoices]=useState({projects:{},employees:{},tasks:{}}),[projectResult,setProjectResult]=useState(null);
  useEffect(()=>{let live=true;loadDemo().then(d=>{if(live)setData(d);}).catch(()=>{if(live)setError('Simulation indisponible.');});return()=>{live=false;};},[]);
  const taskProject=choices.projects['11']==='101';
  const groups=useMemo(()=>{
@@ -19,7 +20,16 @@ export default function AtoomIntegrationDemo(){
  const group=groups[tab];
  let decisions=[],validationError='';
  try{decisions=validateSelections({scope:data.scope,rows:group.rows,choices:choices[tab],allowedLocalIds:group.options.map(o=>o.id)});}catch{validationError='Une association est incompatible ou le même élément est déjà sélectionné.';}
+ function simulateImport(){
+  try{
+   const args={scope:data.scope,state:{scope:data.scope,sites:data.sites.map(s=>({...s,status:'active'})),links:[],metadata:[]},snapshot:{scope:data.scope,id:'demo-snapshot',complete:true,expectedCount:data.projects.length,projects:data.projects},choices:choices.projects};
+   const preview=previewReconciliation(args);
+   const result=applyReconciliationSimulation({...args,reviewedPreview:preview,allocateSiteId:id=>'sim-'+id});
+   setProjectResult({summary:result.summary});
+  }catch{setProjectResult({error:'Import simulé refusé : vérifiez les correspondances et les doublons.'});}
+ }
  function change(id,value){
+  setProjectResult(null);
   setChoices(old=>({...old,[tab]:{...old[tab],[id]:value},...(tab==='projects'&&id===11?{tasks:{}}:{})}));
  }
  return <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-6 text-slate-900 space-y-4">
@@ -41,6 +51,8 @@ export default function AtoomIntegrationDemo(){
    </article>;
   })}
   {validationError?<p role="alert" className="text-red-700 text-sm">{validationError}</p>:<p role="status" className="text-sm text-slate-700">{decisions.filter(d=>d.action==='propose_link').length} association(s) proposée(s) · {decisions.filter(d=>d.action==='propose_create').length} création(s) proposée(s)</p>}
-  <button type="button" onClick={()=>setChoices({projects:{},employees:{},tasks:{}})} className="min-h-11 rounded-lg border border-slate-300 px-4 text-sm font-semibold">Réinitialiser la simulation</button>
+  {tab==='projects'&&<button type="button" disabled={!!validationError} onClick={simulateImport} className="min-h-11 rounded-lg bg-blue-700 text-white px-4 font-semibold disabled:opacity-50">Simuler l’import des projets</button>}
+  {tab==='projects'&&projectResult&&<div role="status" className="rounded-lg border border-slate-300 p-3 text-sm">{projectResult.error||('Simulation : '+projectResult.summary.created+' création(s), '+projectResult.summary.linked+' association(s), '+projectResult.summary.conflicts+' point(s) à examiner. Aucun changement réel.')}</div>}
+  <button type="button" onClick={()=>{setChoices({projects:{},employees:{},tasks:{}});setProjectResult(null);}} className="min-h-11 rounded-lg border border-slate-300 px-4 text-sm font-semibold">Réinitialiser la simulation</button>
  </section>;
 }
