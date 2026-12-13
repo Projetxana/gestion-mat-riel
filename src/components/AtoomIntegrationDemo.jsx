@@ -1,4 +1,5 @@
 import React,{useEffect,useMemo,useState} from 'react';
+import AtoomCycleDashboard from './AtoomCycleDashboard';
 import {loadDemo} from '../integrations/atoom/demo.js';
 import {previewReconciliation,applyReconciliationSimulation} from '../integrations/atoom/reconcile.js';
 import {validateSelections} from '../integrations/atoom/matching.js';
@@ -32,7 +33,7 @@ export default function AtoomIntegrationDemo(){
   setProjectResult(null);
   setChoices(old=>({...old,[tab]:{...old[tab],[id]:value},...(tab==='projects'&&id===11?{tasks:{}}:{})}));
  }
- return <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-6 text-slate-900 space-y-4">
+ return <div className="space-y-4"><AtoomCycleDashboard/><section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-6 text-slate-900 space-y-4">
   <h2 className="text-lg font-bold">Rapprochement Atoom</h2>
   <p className="rounded-lg bg-amber-50 border border-amber-200 p-3 text-sm text-amber-900">Simulation locale — données entièrement fictives. Aucune connexion, aucun enregistrement ni changement des données de votre entreprise.</p>
   <div role="group" aria-label="Type de rapprochement" className="grid grid-cols-3 gap-2">{[['projects','Projets'],['employees','Employés'],['tasks','Tâches']].map(([id,label])=><button key={id} type="button" aria-pressed={tab===id} onClick={()=>setTab(id)} className={'min-h-11 rounded-lg border text-sm font-semibold '+(tab===id?'bg-blue-700 text-white':'border-slate-300')}>{label}</button>)}</div>
@@ -54,5 +55,5 @@ export default function AtoomIntegrationDemo(){
   {tab==='projects'&&<button type="button" disabled={!!validationError} onClick={simulateImport} className="min-h-11 rounded-lg bg-blue-700 text-white px-4 font-semibold disabled:opacity-50">Simuler l’import des projets</button>}
   {tab==='projects'&&projectResult&&<div role="status" className="rounded-lg border border-slate-300 p-3 text-sm">{projectResult.error||('Simulation : '+projectResult.summary.created+' création(s), '+projectResult.summary.linked+' association(s), '+projectResult.summary.conflicts+' point(s) à examiner. Aucun changement réel.')}</div>}
   <button type="button" onClick={()=>{setChoices({projects:{},employees:{},tasks:{}});setProjectResult(null);}} className="min-h-11 rounded-lg border border-slate-300 px-4 text-sm font-semibold">Réinitialiser la simulation</button>
- </section>;
+ </section></div>;
 }
