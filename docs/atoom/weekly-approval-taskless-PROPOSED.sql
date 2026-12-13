@@ -93,7 +93,7 @@ BEGIN
        OR (s.section_id IS NULL AND NOT EXISTS (
            SELECT 1 FROM public.bt_atoom_calendar_materializations m
            WHERE m.company_id=s.company_id AND m.session_id=s.id
-             AND m.user_id::text=s.user_id AND m.site_id=s.site_id
+             AND m.user_id::text=s.user_id AND m.site_id=s.site_id AND m.review_id=s.atoom_calendar_review_id
              AND m.section_id IS NULL AND m.task_optional
              AND m.work_date=(coalesce(s.corrected_start_at,s.punch_start_at) AT TIME ZONE 'America/Toronto')::date
              AND coalesce(s.corrected_end_at,s.punch_end_at)-coalesce(s.corrected_start_at,s.punch_start_at)=make_interval(mins=>m.actual_minutes)
