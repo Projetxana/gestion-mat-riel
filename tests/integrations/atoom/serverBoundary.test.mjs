@@ -1,0 +1,59 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHandler,isIsolatedConfig} from '../../../supabase/functions/atoom-simulation/handler.js';
+const companyId='10000000-0000-0000-0000-000000000001',integrationId='40000000-0000-0000-0000-000000000001',actor='00000000-0000-0000-0000-000000000002',suggestionId='70000000-0000-0000-0000-000000000001';
+const config={enabled:'true',url:'https://abcdefghijklmnopqrst.supabase.co',allowedRef:'abcdefghijklmnopqrst',origin:'https://preview.example.org',companyId};
+function fixture(overrides={}){
+ const calls=[];
+ const handler=createHandler({config,authenticate:async()=>actor,membership:async()=> 'member',integration:async()=>({environment:'simulation',enabled:false}),rpc:async(name,args)=>{calls.push({name,args});return {data:'result'};},status:async()=>({counts:{runs:1},outboundEnabled:false}),...overrides});
+ return {calls,handler};
+}
+const request=(body,headers={},method='POST')=>new Request('https://api.example.org',{method,headers:{authorization:'Bearer synthetic.token','content-type':'application/json',origin:config.origin,...headers},...(method==='POST'?{body:JSON.stringify(body)}:{})});
+const review={action:'review_calendar',companyId,integrationId,suggestionId,decision:'confirm',minutes:225};
+test('hard production block, exact isolated host and disabled by default',async()=>{
+ for(const c of [{...config,enabled:''},{...config,allowedRef:'hxjkhkpgacaioghcanhp',url:'https://hxjkhkpgacaioghcanhp.supabase.co'},{...config,url:config.url+'.evil.org'},{...config,origin:'https://app.buildtrackapp.ca'},{...config,companyId:''}]){
+  assert.equal(isIsolatedConfig(c),false);
+  const f=fixture({config:c,authenticate:async()=>{throw Error('must not auth');}});
+  assert.equal((await f.handler(request(review))).status,503);assert.equal(f.calls.length,0);
+ }
+});
+test('validated user identity forwarded, forged actor and unknown actions rejected',async()=>{
+ const f=fixture();
+ assert.equal((await f.handler(request(review))).status,200);
+ assert.equal(f.calls[0].args.p_actor,actor);
+ assert.equal(f.calls[0].name,'bt_atoom_review_calendar_suggestion');
+ assert.equal((await f.handler(request({...review,p_actor:'forged'}))).status,400);
+ assert.equal((await f.handler(request({...review,action:'constructor'}))).status,400);
+ assert.equal(f.calls.length,1);
+});
+test('auth, origin, synthetic tenant, role and integration all checked before RPC',async()=>{
+ for(const [overrides,body,headers,expected] of [
+  [{authenticate:async()=>null},review,{},401],
+  [{},review,{origin:'https://other.org'},403],
+  [{},{...review,companyId:actor},{},403],
+  [{membership:async()=>null},review,{},403],
+  [{integration:async()=>({environment:'test',enabled:false})},review,{},403],
+  [{integration:async()=>({environment:'simulation',enabled:true})},review,{},403],
+  [{},{action:'materialize_review',companyId,integrationId,reviewId:suggestionId},{},403],
+  [{},review,{authorization:''},401]
+ ]){const f=fixture(overrides);assert.equal((await f.handler(request(body,headers))).status,expected);assert.equal(f.calls.length,0);}
+});
+test('invalid duration, unsafe IDs and extra properties rejected',async()=>{
+ const f=fixture();
+ for(const b of [{...review,minutes:224},{...review,minutes:0},{...review,minutes:'225'},{...review,decision:'link',minutes:null,existingSessionId:9007199254740993},{...review,decision:'link',minutes:null,existingSessionId:'9223372036854775808'},{...review,acknowledge:'yes'},{...review,body:'x'.repeat(70000)}])assert.equal((await f.handler(request(b))).status,400);
+ assert.equal(f.calls.length,0);
+});
+test('admin actions exact mapping and status; errors do not reveal provider details',async()=>{
+ const f=fixture({membership:async()=> 'admin'});
+ const r=await f.handler(request({action:'apply_mappings',companyId,integrationId,runId:suggestionId,choices:[{externalId:'101',localId:'9007199254740993'}]}));
+ assert.equal(r.status,200);assert.equal(f.calls[0].args.p_choices[0].localId,'9007199254740993');
+ const s=await f.handler(request({action:'status',companyId,integrationId}));assert.deepEqual(await s.json(),{mode:'simulation',counts:{runs:1},outboundEnabled:false});
+ const err=fixture({rpc:async()=>({error:true,conflict:true,details:'private'})});
+ const e=await err.handler(request(review));assert.equal(e.status,409);assert.deepEqual(await e.json(),{error:'operation_refused'});
+});
+test('CORS preflight allows only configured origin, no cache',async()=>{
+ const f=fixture();
+ const r=await f.handler(request(null,{},'OPTIONS'));assert.equal(r.status,204);assert.equal(r.headers.get('access-control-allow-origin'),config.origin);
+ assert.equal(r.headers.get('cache-control'),'no-store');
+ assert.equal((await f.handler(request(null,{origin:'https://evil.org'},'OPTIONS'))).status,403);
+});
