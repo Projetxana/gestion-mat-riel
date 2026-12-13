@@ -7,6 +7,7 @@ const validDate=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.is
 const exact=(o,keys)=>o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).every(k=>keys.includes(k));
 const actions={
  status:{role:'admin',fields:[],parse:()=>({})},
+ read_mapping_page:{role:'admin',fields:['runId','after','externalId'],rpc:'bt_atoom_read_mapping_page',parse:b=>uuid(b.runId)&&(b.after==null||b.after==='0'||bigint(b.after))&&(b.externalId==null||bigint(b.externalId))?{p_run:b.runId,p_after:b.after??'0',p_external:b.externalId??null}:null},
  run_simulation_cycle:{role:'admin',fields:['slot'],parse:b=>['morning','afternoon'].includes(b.slot)?{}:null},
  stage_calendar_week:{role:'admin',fields:['runId','weekStart'],rpc:'bt_atoom_stage_calendar_week',parse:b=>uuid(b.runId)&&validDate(b.weekStart)&&new Date(b.weekStart+'T00:00Z').getUTCDay()===1?{p_project_run:b.runId,p_week:b.weekStart}:null},
  stage_morning_directory:{role:'admin',fields:['runId'],rpc:'bt_atoom_stage_morning_directory',parse:b=>uuid(b.runId)?{p_project_run:b.runId}:null},

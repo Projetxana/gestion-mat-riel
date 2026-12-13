@@ -1,6 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {supabase} from '../supabaseClient';
 import AtoomAdminCycles from './AtoomAdminCycles';
+import AtoomMappingConsole from './AtoomMappingConsole';
 import {canReadPreproduction,normalizeStatusResponse,normalizeBatchResponse,statusKeys} from '../integrations/atoom/preproduction.js';
 const labels={projectLinks:'Projets associés',employeeLinks:'Employés associés',taskLinks:'Tâches associées',contactLinks:'Contacts associés',runs:'Synchronisations enregistrées',blockedHours:'Saisies bloquées',reviewHours:'Saisies à examiner',calendarReviews:'Décisions du calendrier',materializedReviews:'Saisies issues du calendrier',approvalReviews:'Validations à examiner (incl. non préparées)'};
 export function isAtoomPreproduction(companyId){
@@ -60,5 +61,6 @@ export default function AtoomPreproductionStatus({companyId}){
   {!loading&&!error&&!integrations.length&&<p className="text-sm">Aucune intégration de simulation configurée.</p>}
   {counts&&<><div className="grid grid-cols-2 sm:grid-cols-3 gap-2">{statusKeys.map(k=><div key={k} className="rounded-lg border border-slate-200 p-3"><p className="text-sm text-slate-600">{labels[k]}</p><p className="text-2xl font-bold">{counts[k]}</p></div>)}</div><p className="text-sm text-slate-600" role="status">Lecture réussie. Transmission externe bloquée. Les compteurs sont lus séparément.</p></>}
   {selected&&<AtoomAdminCycles key={companyId+':'+selected} companyId={companyId} integrationId={selected} enabled={enabled} disabled={loading}/>}
+  {selected&&<AtoomMappingConsole key={'mapping:'+companyId+':'+selected} companyId={companyId} integrationId={selected} enabled={enabled} disabled={loading}/>}
  </section>;
 }
