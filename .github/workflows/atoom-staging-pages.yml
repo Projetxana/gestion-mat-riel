@@ -1,3 +1,4 @@
+# Triggered only from the dedicated staging branch.
 name: Deploy isolated Atoom staging console
 on:
   push:
