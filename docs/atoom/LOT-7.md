@@ -1,4 +1,0 @@
-# Lot 7 — scheduled run planning and approval batch review
-Pure simulation only. Toronto local-day planner yields morning general sync at 06:00 and afternoon service/inspection/calendar at 13:00. Correct summer/winter UTC conversion. No prior-day backlog, repeated slot or automatic retry for uncertain/failed/incomplete runs. Unique scoped slot key; production requires atomic DB claim, leases, run expiry/recovery, verified provider, complete scoped snapshots and Cron configuration. No job installed.
- 
-Approval batch groups captured events by session and picks newest audit ID (bigint-safe). A correction/reset/deleted session remains review-only, and a fresh valid approval remains blocked awaiting verified export contract. No outbound payload generated, no dispatch, no database consumption endpoint yet. Tests cover DST offsets, deduplication, tenant scope and event ordering. 

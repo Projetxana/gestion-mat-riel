@@ -1,0 +1,62 @@
+name: Deploy isolated Atoom staging console
+on:
+  push:
+    branches: [deploy/atoom-staging-console]
+    paths: [staging-console/**, .github/workflows/atoom-staging-pages.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: buildtrack-staging-pages
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.repository == 'Projetxana/gestion-mat-riel' && github.ref == 'refs/heads/deploy/atoom-staging-console'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify static package
+        run: |
+          set -euo pipefail
+          test -f staging-console/recette.zip
+          echo 'bca81dbc8ee23654c33685d98cd27aa540103965c2c260d9b0e569dcef5ccc31  staging-console/recette.zip' | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/atoom-pages"
+          python3 - <<'PY'
+          import os, zipfile, pathlib
+          with zipfile.ZipFile('staging-console/recette.zip') as z:
+              assert set(z.namelist()) == {'index.html','style.css','app.js','_headers'}
+              assert sum(f.file_size for f in z.infolist()) < 100000
+              z.extractall(pathlib.Path(os.environ['RUNNER_TEMP'])/'atoom-pages')
+          PY
+          node --check "$RUNNER_TEMP/atoom-pages/app.js"
+          grep -Fq 'https://tkzmkgknodihpbyjobah.supabase.co' "$RUNNER_TEMP/atoom-pages/app.js"
+          ! grep -Fq 'hxjkhkpgacaioghcanhp' "$RUNNER_TEMP/atoom-pages/app.js"
+          grep -Fq 'https://staging.buildtrackapp.ca' "$RUNNER_TEMP/atoom-pages/app.js"
+      - name: Install pinned Wrangler without Cloudflare credentials
+        run: npm install --prefix "$RUNNER_TEMP/atoom-wrangler" --no-audit --no-fund --save-exact wrangler@4.165.0
+      - name: Deploy only buildtrack-staging
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test "$CLOUDFLARE_ACCOUNT_ID" = '5348a8c7036dea2e0655a67e892e1a2e'
+          wrangler="$RUNNER_TEMP/atoom-wrangler/node_modules/.bin/wrangler"
+          cd "$RUNNER_TEMP"
+          # Check the precise project via the documented Cloudflare API. Never create
+          # a different project, change DNS, or modify a Git-linked Pages project.
+          status=$(curl --silent --show-error --output "$RUNNER_TEMP/atoom-project.json" --write-out '%{http_code}' --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/buildtrack-staging")
+          if [ "$status" = 404 ]; then
+            "$wrangler" pages project create buildtrack-staging --production-branch main
+          elif [ "$status" = 200 ]; then
+            jq -e '.success == true and .result.name == "buildtrack-staging" and .result.production_branch == "main" and .result.source == null' "$RUNNER_TEMP/atoom-project.json" >/dev/null
+          else
+            echo "::error::Unable to verify dedicated Pages project (HTTP $status)"
+            exit 1
+          fi
+          "$wrangler" pages deploy "$RUNNER_TEMP/atoom-pages" --project-name buildtrack-staging --branch main
