@@ -70,6 +70,116 @@ jobs:
         run: |
           psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE buildtrack_push_test"
           psql -h 127.0.0.1 -U postgres -d buildtrack_push_test -v ON_ERROR_STOP=1 -f tests/push-reminders-postgres.sql
+      - name: Atoom OAuth durable state and lease guards (isolated PostgreSQL 17)
+        env:
+          PGPASSWORD: fixture-only
+        run: |
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE buildtrack_atoom_oauth_test"
+          psql -h 127.0.0.1 -U postgres -d buildtrack_atoom_oauth_test -v ON_ERROR_STOP=1 -f tests/atoom-oauth-storage-postgres.sql
+      - name: Atoom operational preferences and tenant isolation (isolated PostgreSQL 17)
+        env:
+          PGPASSWORD: fixture-only
+        run: |
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE buildtrack_atoom_test"
+          psql -h 127.0.0.1 -U postgres -d buildtrack_atoom_test -v ON_ERROR_STOP=1 -f tests/atoom-operational-postgres.sql
+      - name: Atoom mapping storage and blocked outbox (isolated PostgreSQL 17)
+        env:
+          PGPASSWORD: fixture-only
+        run: |
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE buildtrack_atoom_storage_test"
+          psql -h 127.0.0.1 -U postgres -d buildtrack_atoom_storage_test -v ON_ERROR_STOP=1 -f tests/atoom-storage-postgres.sql
+      - name: Atoom staged review atomicity and RLS (isolated PostgreSQL 17)
+        env:
+          PGPASSWORD: fixture-only
+        run: |
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE buildtrack_atoom_review_test"
+          psql -h 127.0.0.1 -U postgres -d buildtrack_atoom_review_test -v ON_ERROR_STOP=1 -f tests/atoom-reviewed-mappings-postgres.sql
+      - name: Atoom approval capture atomicity (isolated PostgreSQL 17)
+        env:
+          PGPASSWORD: fixture-only
+        run: |
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE buildtrack_atoom_capture_test"
+          psql -h 127.0.0.1 -U postgres -d buildtrack_atoom_capture_test -v ON_ERROR_STOP=1 -f tests/atoom-approval-capture-postgres.sql
+      - name: Atoom calendar storage and review isolation (isolated PostgreSQL 17)
+        env:
+          PGPASSWORD: fixture-only
+        run: |
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE buildtrack_atoom_calendar_test"
+          psql -h 127.0.0.1 -U postgres -d buildtrack_atoom_calendar_test -v ON_ERROR_STOP=1 -f tests/atoom-calendar-storage-postgres.sql
+      - name: Atoom taskless and historical entry prototype (isolated PostgreSQL 17)
+        env:
+          PGPASSWORD: fixture-only
+        run: |
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE buildtrack_atoom_entry_test"
+          psql -h 127.0.0.1 -U postgres -d buildtrack_atoom_entry_test -v ON_ERROR_STOP=1 -f tests/atoom-entry-policy-postgres.sql
+      - name: Atoom shared calendar collision guard and concurrent writers (isolated PostgreSQL 17)
+        env:
+          PGPASSWORD: fixture-only
+        run: |
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE buildtrack_atoom_collision_test"
+          psql -h 127.0.0.1 -U postgres -d buildtrack_atoom_collision_test -v ON_ERROR_STOP=1 -f tests/atoom-calendar-collision-postgres.sql
+          bash -n tests/atoom-calendar-concurrency.sh
+          bash tests/atoom-calendar-concurrency.sh buildtrack_atoom_collision_test
+      - name: Atoom integrated approval and outbox flow (isolated PostgreSQL 17)
+        env:
+          PGPASSWORD: fixture-only
+        run: |
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE buildtrack_atoom_integrated_test"
+          psql -h 127.0.0.1 -U postgres -d buildtrack_atoom_integrated_test -v ON_ERROR_STOP=1 -f tests/atoom-integrated-postgres.sql
+      - name: Atoom persistent project reconciliation and slot claims (isolated PostgreSQL 17)
+        env:
+          PGPASSWORD: fixture-only
+        run: |
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE buildtrack_atoom_project_sync_test"
+          psql -h 127.0.0.1 -U postgres -d buildtrack_atoom_project_sync_test -v ON_ERROR_STOP=1 -f tests/atoom-project-sync-postgres.sql
+      - name: Atoom employee availability projection (isolated PostgreSQL 17)
+        env:
+          PGPASSWORD: fixture-only
+        run: |
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE buildtrack_atoom_pointage_test"
+          psql -h 127.0.0.1 -U postgres -d buildtrack_atoom_pointage_test -v ON_ERROR_STOP=1 -f tests/atoom-pointage-availability-postgres.sql
+      - name: Atoom server pointage availability (isolated PostgreSQL 17)
+        env:
+          PGPASSWORD: fixture-only
+        run: |
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE buildtrack_atoom_write_test"
+          psql -h 127.0.0.1 -U postgres -d buildtrack_atoom_write_test -v ON_ERROR_STOP=1 -f tests/atoom-pointage-write-postgres.sql
+      - name: Atoom server project staging and reviewed apply (isolated PostgreSQL 17)
+        env:
+          PGPASSWORD: fixture-only
+        run: |
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE buildtrack_atoom_server_test"
+          psql -h 127.0.0.1 -U postgres -d buildtrack_atoom_server_test -v ON_ERROR_STOP=1 -f tests/atoom-project-server-postgres.sql
+      - name: Atoom scoped afternoon project staging (isolated PostgreSQL 17)
+        env:
+          PGPASSWORD: fixture-only
+        run: |
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE buildtrack_atoom_afternoon_test"
+          psql -h 127.0.0.1 -U postgres -d buildtrack_atoom_afternoon_test -v ON_ERROR_STOP=1 -f tests/atoom-afternoon-project-postgres.sql
+      - name: Atoom server directory staging (isolated PostgreSQL 17)
+        env:
+          PGPASSWORD: fixture-only
+        run: |
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE buildtrack_atoom_directory_test"
+          psql -h 127.0.0.1 -U postgres -d buildtrack_atoom_directory_test -v ON_ERROR_STOP=1 -f tests/atoom-directory-server-postgres.sql
+      - name: Atoom server calendar staging (isolated PostgreSQL 17)
+        env:
+          PGPASSWORD: fixture-only
+        run: |
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE buildtrack_atoom_calendar_server_test"
+          psql -h 127.0.0.1 -U postgres -d buildtrack_atoom_calendar_server_test -v ON_ERROR_STOP=1 -f tests/atoom-calendar-server-postgres.sql
+      - name: Atoom complete simulation cycle (isolated PostgreSQL 17)
+        env:
+          PGPASSWORD: fixture-only
+        run: |
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE buildtrack_atoom_cycle_test"
+          psql -h 127.0.0.1 -U postgres -d buildtrack_atoom_cycle_test -v ON_ERROR_STOP=1 -f tests/atoom-cycle-completion-postgres.sql
+      - name: Atoom integrated admin mapping review (isolated PostgreSQL 17)
+        env:
+          PGPASSWORD: fixture-only
+        run: |
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE buildtrack_atoom_admin_mapping_test"
+          psql -h 127.0.0.1 -U postgres -d buildtrack_atoom_admin_mapping_test -v ON_ERROR_STOP=1 -f tests/atoom-admin-mapping-postgres.sql
       - name: Validate operator backup script syntax
         run: bash -n scripts/backup-buildtrack-prod.sh
       - name: Recovery drill (local fabricated database only)
@@ -80,3 +190,6 @@ jobs:
       - run: npm run build
         env:
           VITE_BUILDTRACK_PUSH_ENABLED: 'true'
+          VITE_BUILDTRACK_OPERATIONAL_PREFERENCES: 'true'
+          VITE_BUILDTRACK_ATOOM_DEMO: 'true'
+          VITE_BUILDTRACK_ATOOM_PLANNING_DEMO: 'true'
