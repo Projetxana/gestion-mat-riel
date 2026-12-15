@@ -1,7 +1,7 @@
 // Public discovery only. Issuer independently confirmed by the production
 // probe; never send a credential during discovery or follow redirects.
 const resource='https://mcp13.atoom.ai/mcp';
-const issuer='https://mcp13.atoom.ai/';
+const issuer='https://mcp13.atoom.ai';
 const fail=()=>{throw Error('OAUTH_DISCOVERY_FAILED')};
 export async function discoverAtoomOAuth({fetcher=globalThis.fetch,readJson}){
  const r=await fetcher(resource,{method:'POST',headers:{'content-type':'application/json',accept:'application/json, text/event-stream'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'initialize',params:{protocolVersion:'2025-11-25',capabilities:{},clientInfo:{name:'BuildTrack',version:'1.0.0'}}}),redirect:'error',signal:AbortSignal.timeout(8000)});
