@@ -18,7 +18,7 @@ SET ROLE authenticated;
 SET request.jwt.claim.sub='$u';
 INSERT INTO public.time_sessions(company_id,user_id,site_id,section_id,punch_start_at,punch_end_at,manual_entry)
 SELECT '$c','$u',1,11,(d+time '08:00') AT TIME ZONE 'America/Toronto',(d+time '12:00') AT TIME ZONE 'America/Toronto',true
-FROM (SELECT date_trunc('week',now() AT TIME ZONE 'America/Toronto')::date-7+$offset AS d) x;
+FROM (SELECT least(date_trunc('week',now() AT TIME ZONE 'America/Toronto')::date-14,date '2026-11-30')+$offset AS d) x;
 SQL
 }
 calendar_sql() {
@@ -54,5 +54,5 @@ race atoom_fixture_calendar_first "$(calendar_sql 612)" "$(direct_sql 5)" 'Calen
 "${psql_cmd[@]}" -c "DO \$\$ BEGIN
  IF (SELECT count(*) FROM public.bt_atoom_calendar_materializations m JOIN public.bt_atoom_calendar_reviews r ON r.id=m.review_id WHERE r.event_id='611')<>0 THEN RAISE EXCEPTION 'Direct-first race materialized twice'; END IF;
  IF (SELECT count(*) FROM public.bt_atoom_calendar_materializations m JOIN public.bt_atoom_calendar_reviews r ON r.id=m.review_id WHERE r.event_id='612')<>1 THEN RAISE EXCEPTION 'Calendar-first race did not materialize exactly once'; END IF;
- IF (SELECT count(*) FROM public.time_sessions WHERE company_id='$c' AND user_id='$u' AND site_id=1 AND (punch_start_at AT TIME ZONE 'America/Toronto')::date IN (date_trunc('week',now() AT TIME ZONE 'America/Toronto')::date-3,date_trunc('week',now() AT TIME ZONE 'America/Toronto')::date-2))<>2 THEN RAISE EXCEPTION 'Concurrent duplicate session count'; END IF;
+ IF (SELECT count(*) FROM public.time_sessions WHERE company_id='$c' AND user_id='$u' AND site_id=1 AND (punch_start_at AT TIME ZONE 'America/Toronto')::date IN (least(date_trunc('week',now() AT TIME ZONE 'America/Toronto')::date-14,date '2026-11-30')+4,least(date_trunc('week',now() AT TIME ZONE 'America/Toronto')::date-14,date '2026-11-30')+5))<>2 THEN RAISE EXCEPTION 'Concurrent duplicate session count'; END IF;
 END \$\$;"

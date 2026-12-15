@@ -1,7 +1,7 @@
 import {MODELS,positiveId} from './contracts.js';
 
 // Server-only contract adapter. No endpoint, credentials or transport guessing.
-// A trusted transport must be connected to the separately verified TEST server.
+// A trusted transport must be connected to the separately verified environment.
 // It must supply listTools() and callTool({name,arguments}), without redirects
 // or automatic environment fallback. This module cannot write or persist data.
 const READ_TOOLS=new Set(['atoom_whoami','atoom_get_environment','atoom_fields_get','atoom_search','atoom_search_count','atoom_search_read','atoom_read','atoom_read_group','atoom_name_search','atoom_get_download_link']);
@@ -34,18 +34,31 @@ function verifyEnvironment(w,e,expected){
  const actual=origin(w.url);
  if(actual!==expected.origin||origin(e.url)!==actual||origin(e.base_url)!==actual||
     w.database!==expected.database||e.database!==expected.database||
-    e.base_url_matches!==true||e.neutralized!==true||
+    e.base_url_matches!==true||e.neutralized!==expected.neutralized||
     w.company?.id!==expected.companyId||w.profile?.type!=='personal_readonly'||
-    w.atoom_version!==13||typeof e.server_version!=='string'||!e.server_version.startsWith('13.0'))fail('ATOOM_TEST_ATTESTATION_FAILED');
+    w.atoom_version!==13||typeof e.server_version!=='string'||!e.server_version.startsWith('13.0'))fail(expected.neutralized?'ATOOM_TEST_ATTESTATION_FAILED':'ATOOM_PROD_ATTESTATION_FAILED');
 }
 // expected values are explicitly reviewed TEST evidence, not inferred from
 // the server hostname; production origin/database are independently denied.
 export async function createAtoomTestReader(client,config){
- if(config?.environment!=='test'||typeof client?.listTools!=='function'||typeof client?.callTool!=='function')fail('ATOOM_TEST_ONLY');
- const expected={origin:origin(config.testOrigin),database:config.testDatabase,companyId:positiveId(config.companyId)};
+ if(config?.environment!=='test')fail('ATOOM_TEST_ONLY');
+ const expected={origin:origin(config.testOrigin),database:config.testDatabase,companyId:positiveId(config.companyId),neutralized:true};
  const deniedOrigin=origin(config.productionOrigin);
  if(typeof expected.database!=='string'||!expected.database.trim()||typeof config.productionDatabase!=='string'||!config.productionDatabase.trim()||
     expected.origin===deniedOrigin||expected.database===config.productionDatabase)fail('ATOOM_PRODUCTION_DENIED');
+ return createReader(client,expected);
+}
+// Production read-only first probe. Explicit reviewed deployment config required.
+// No writes, no persistence, no automatic fallback from TEST to PROD.
+// This is not yet a network transport or a synchronization worker.
+export async function createAtoomProductionReader(client,config){
+ if(config?.environment!=='production'||config.readOnly!==true||config.allowProductionProbe!==true)fail('ATOOM_PRODUCTION_PROBE_DISABLED');
+ const expected={origin:origin(config.productionOrigin),database:config.productionDatabase,companyId:positiveId(config.companyId),neutralized:false};
+ if(typeof expected.database!=='string'||!expected.database.trim())fail('ATOOM_INVALID_DATABASE');
+ return createReader(client,expected);
+}
+async function createReader(client,expected){
+ if(typeof client?.listTools!=='function'||typeof client?.callTool!=='function')fail('ATOOM_INVALID_TRANSPORT');
  let listing;
  try{listing=await client.listTools()}catch{fail('ATOOM_DISCOVERY_FAILED')}
  if(listing?.nextCursor||!Array.isArray(listing?.tools))fail('ATOOM_INCOMPLETE_TOOL_LIST');
@@ -74,7 +87,7 @@ export async function createAtoomTestReader(client,config){
     const missing=contract.fields.filter(f=>!names.has(f));
     report.push({model:contract.name,required:contract.fields.length,missing});
    }
-   return {environment:'test',readOnly:true,models:report,compatible:report.every(m=>m.missing.length===0)};
+   return {environment:expected.neutralized?'test':'production',readOnly:true,models:report,compatible:report.every(m=>m.missing.length===0)};
   },
   // Bounded first live read. Returns only count and schema compatibility,
   // not names, addresses, identifiers, logs or raw upstream data.
@@ -89,7 +102,7 @@ export async function createAtoomTestReader(client,config){
    for(const row of p.records){
     if(!row||!contract.fields.every(k=>Object.hasOwn(row,k))||!Number.isSafeInteger(row.id)||row.id<=0||row.company_id?.id!==expected.companyId)fail('ATOOM_PROJECT_SCOPE_OR_SCHEMA_MISMATCH');
    }
-   return {environment:'test',readOnly:true,rowsChecked:p.count,hasMore:p.has_more,projectFieldsVerified:p.count===1};
+   return {environment:expected.neutralized?'test':'production',readOnly:true,rowsChecked:p.count,hasMore:p.has_more,projectFieldsVerified:p.count===1};
   }
  });
 }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createAtoomTestReader} from '../../../src/integrations/atoom/testReader.js';
+import {createAtoomTestReader,createAtoomProductionReader} from '../../../src/integrations/atoom/testReader.js';
 import {MODELS} from '../../../src/integrations/atoom/contracts.js';
 const cfg={environment:'test',testOrigin:'https://sandbox.example.invalid',testDatabase:'fixture_test',productionOrigin:'https://production.example.invalid',productionDatabase:'fixture_prod',companyId:1};
 function mock({identity={},environment={},extraTools=[],page={},missing='',encoding='text',failTool=''}={}){
@@ -51,4 +51,24 @@ test('rejects malformed, truncated or cross-company sample',async()=>{
 });
 test('transport exceptions are sanitized',async()=>{
  await assert.rejects(()=>createAtoomTestReader(mock({failTool:'atoom_whoami'}).client,cfg),{message:'ATOOM_TRANSPORT_FAILED'});
+});
+
+const prod={environment:'production',readOnly:true,allowProductionProbe:true,productionOrigin:cfg.productionOrigin,productionDatabase:cfg.productionDatabase,companyId:1};
+function prodMock(opts={}){
+ return mock({...opts,identity:{url:cfg.productionOrigin,database:cfg.productionDatabase,...opts.identity},environment:{url:cfg.productionOrigin,base_url:cfg.productionOrigin,database:cfg.productionDatabase,neutralized:false,...opts.environment}});
+}
+test('production probe requires explicit enable and stays read only',async()=>{
+ const {client,calls}=prodMock();
+ await assert.rejects(()=>createAtoomProductionReader(client,{...prod,allowProductionProbe:false}),/DISABLED/);
+ assert.equal(calls.length,0);
+ const r=await createAtoomProductionReader(client,prod);
+ assert.equal((await r.inspectSchema()).compatible,true);
+ assert.deepEqual(await r.probeProjects(),{environment:'production',readOnly:true,rowsChecked:1,hasMore:false,projectFieldsVerified:true});
+});
+test('production probe refuses TEST identity, unknown tools and write-enabled profiles',async()=>{
+ for(const options of [{identity:{url:cfg.testOrigin}},{environment:{neutralized:true}},{identity:{profile:{type:'personal'}}},{extraTools:['atoom_write']}]) {
+  const {client,calls}=prodMock(options);
+  await assert.rejects(()=>createAtoomProductionReader(client,prod),/ATOOM_/);
+  assert.equal(calls.some(c=>c.name==='atoom_search_read'),false);
+ }
 });

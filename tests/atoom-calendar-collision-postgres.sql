@@ -54,7 +54,7 @@ RESET ROLE;
 -- present in the latest complete snapshot, billing cutoff explicitly extended.
 SET ROLE service_role;
 DO $test$
-DECLARE c uuid:='10000000-0000-0000-0000-000000000001'; i uuid:='40000000-0000-0000-0000-000000000001'; u uuid:='00000000-0000-0000-0000-000000000002'; admin uuid:='00000000-0000-0000-0000-000000000001'; run uuid:='60000000-0000-0000-0000-000000000004'; w date:=date_trunc('week',now() AT TIME ZONE 'America/Toronto')::date-7;
+DECLARE c uuid:='10000000-0000-0000-0000-000000000001'; i uuid:='40000000-0000-0000-0000-000000000001'; u uuid:='00000000-0000-0000-0000-000000000002'; admin uuid:='00000000-0000-0000-0000-000000000001'; run uuid:='60000000-0000-0000-0000-000000000004'; w date:=least(date_trunc('week',now() AT TIME ZONE 'America/Toronto')::date-14,date '2026-11-30');
 BEGIN
  INSERT INTO public.bt_integration_runs(id,company_id,integration_id,kind,state) VALUES(run,c,i,'calendar','running');
  INSERT INTO public.bt_atoom_calendar_weeks(company_id,integration_id,run_id,week_start) VALUES(c,i,run,w);
