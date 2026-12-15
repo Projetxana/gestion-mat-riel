@@ -11,7 +11,7 @@ import {createAtoomProductionReader} from '../_shared/atoomReader.js';
 const env=(key:string)=>Deno.env.get(key)||'';
 const config={enabled:env('BT_ATOOM_OAUTH_ENABLED'),url:env('SUPABASE_URL'),region:env('SB_REGION'),companyId:env('BT_ATOOM_OAUTH_COMPANY_ID'),adminId:env('BT_ATOOM_OAUTH_ADMIN_ID'),origin:'https://app.buildtrackapp.ca'};
 const anon=env('SUPABASE_ANON_KEY'),service=env('SUPABASE_SERVICE_ROLE_KEY');
-const callback=config.origin+'/atoom-oauth-callback.html';
+const callback=config.origin+'/atoom-oauth-callback';
 const fail=()=>{throw Error('ATOOM_REQUEST_FAILED')};
 async function boundedJson(url:string,init:RequestInit,limit=65536){
  const r=await fetch(url,{...init,redirect:'error',signal:AbortSignal.timeout(8000)});
