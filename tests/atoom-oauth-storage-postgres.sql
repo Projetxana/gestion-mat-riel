@@ -26,7 +26,12 @@ BEGIN
  r:=public.bt_atoom_oauth_refresh_claim(c,a); lease:=(r->>'lease')::uuid;
  UPDATE public.bt_atoom_oauth_tokens SET lease_until=clock_timestamp()-interval '1 second' WHERE company_id=c;
  IF public.bt_atoom_oauth_refresh_finish(c,a,t,lease,'{}',clock_timestamp()+interval '1 hour') THEN RAISE EXCEPTION 'Expired lease accepted'; END IF;
- IF public.bt_atoom_oauth_refresh_claim(c,a) IS NOT NULL OR (SELECT state FROM public.bt_atoom_oauth_tokens WHERE company_id=c)<>'uncertain' THEN RAISE EXCEPTION 'Ambiguous refresh retried'; END IF;
+ -- Separate the volatile RPC from the state observation: one SQL expression
+ -- may observe its own statement snapshot instead of the RPC's update.
+ r:=public.bt_atoom_oauth_refresh_claim(c,a);
+ IF r IS NOT NULL THEN RAISE EXCEPTION 'Ambiguous refresh retried'; END IF;
+ IF (SELECT state FROM public.bt_atoom_oauth_tokens WHERE company_id=c)<>'uncertain' THEN RAISE EXCEPTION 'Expired refresh was not quarantined'; END IF;
+ IF public.bt_atoom_oauth_refresh_claim(c,a) IS NOT NULL THEN RAISE EXCEPTION 'Quarantined refresh reclaimed'; END IF;
 END $test$;
 RESET ROLE;
 SET ROLE authenticated;
