@@ -1,6 +1,7 @@
 // Deploy only after review and isolated tests. Feature flag defaults to off.
 import {createLiveOAuthHandler} from './handler.js';
 import {validateOAuthMetadata} from '../_shared/atoomOAuth.js';
+import {discoverAtoomOAuth} from '../_shared/atoomOAuthDiscovery.js';
 import {createOAuthCipher} from '../_shared/atoomOAuthCipher.js';
 import {createOAuthEnrollment} from '../_shared/atoomOAuthEnrollment.js';
 import {createOAuthStore} from '../_shared/atoomOAuthStore.js';
@@ -10,7 +11,6 @@ import {createAtoomProductionReader} from '../_shared/atoomReader.js';
 const env=(key:string)=>Deno.env.get(key)||'';
 const config={enabled:env('BT_ATOOM_OAUTH_ENABLED'),url:env('SUPABASE_URL'),region:env('SB_REGION'),companyId:env('BT_ATOOM_OAUTH_COMPANY_ID'),adminId:env('BT_ATOOM_OAUTH_ADMIN_ID'),origin:'https://app.buildtrackapp.ca'};
 const anon=env('SUPABASE_ANON_KEY'),service=env('SUPABASE_SERVICE_ROLE_KEY');
-const resource='https://mcp13.atoom.ai/mcp';
 const callback=config.origin+'/atoom-oauth-callback.html';
 const fail=()=>{throw Error('ATOOM_REQUEST_FAILED')};
 async function boundedJson(url:string,init:RequestInit,limit=65536){
@@ -43,19 +43,8 @@ async function status(s:{tenantId:string,adminId:string}){
  if(tokens.length){const t=tokens[0],ms=Date.parse(t.expires_at);if(!Number.isFinite(ms))fail();return {state:t.state==='connected'?(ms>Date.now()?'connected':'expired'):'review',expiresAt:ms}}
  return {state:clients.length&&clients[0].state!=='registered'?'review':'disconnected'};
 }
-function approved(raw:string){
- const u=new URL(raw);
- if(u.protocol!=='https:'||!['mcp13.atoom.ai','cd.atoomerp.com'].includes(u.hostname)||u.port||u.username||u.password||u.search||u.hash)fail();return u;
-}
 async function createEnrollment(){
- // Both URLs must be copied from the approved discovery, not guessed by clients.
- const issuer=env('BT_ATOOM_OAUTH_ISSUER'),i=approved(issuer),m=approved(env('BT_ATOOM_RESOURCE_METADATA_URL'));
- if(!m.pathname.startsWith('/.well-known/oauth-protected-resource'))fail();
- const suffix=i.pathname==='/'?'':i.pathname.replace(/\/$/,'');
- const [protectedResource,authorization]=await Promise.all([
-  boundedJson(m.href,{headers:{accept:'application/json'}}),
-  boundedJson(i.origin+'/.well-known/oauth-authorization-server'+suffix,{headers:{accept:'application/json'}})
- ]);
+ const {resource,issuer,protectedResource,authorization}=await discoverAtoomOAuth({readJson:boundedJson});
  const oauth=validateOAuthMetadata({resource,issuer,redirectUri:callback},protectedResource,authorization);
  const allowed=new Set([oauth.registrationEndpoint,oauth.tokenEndpoint]);
  return createOAuthEnrollment({config:oauth,store:createOAuthStore({rpc,select,insert}),cipher:createOAuthCipher(env('BT_ATOOM_OAUTH_ENCRYPTION_KEY')),authorize,
