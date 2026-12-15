@@ -6,6 +6,7 @@ import { supabase } from '../supabaseClient';
 import { useUserPreferences } from '../hooks/useUserPreferences';
 import CompanyPerformanceSettings from '../components/CompanyPerformanceSettings';
 import PushReminderSettings from '../components/PushReminderSettings';
+import AtoomOAuthPanel, {liveAtoomEnabledFor} from '../components/AtoomOAuthPanel';
 
 import pkg from '../../package.json';
 
@@ -262,6 +263,7 @@ const SettingsContent = () => {
         {key:'users',icon:Users,title:'Utilisateurs et accès',description:'Inviter, rechercher et gérer les accès'},
         {key:'reminders',icon:BellRing,title:'Rappels des heures',description:'Horaires, fermetures et historique des envois'},
         {key:'performance',icon:BarChart3,title:'Performance et outils',description:'IPMO, validation des heures et journal'},
+        ...(liveAtoomEnabledFor(currentCompanyId)?[{key:'atoom',icon:Briefcase,title:'Intégration Atoom',description:'Autorisation en lecture seule'}]:[]),
     ];
     const personalSections=[
         ...(!isCompanyAdmin?[{key:'preferences',icon:SettingsIcon,title:'Préférences de travail',description:'Pauses, géolocalisation et affichage des heures'},...(pushEnabled?[{key:'reminders',icon:BellRing,title:'Notifications',description:'Autoriser les rappels sur cet appareil'}]:[])]:[]),
@@ -346,6 +348,7 @@ const SettingsContent = () => {
 
 
         </>}
+        {isCompanyAdmin&&activeSection==='atoom'&&liveAtoomEnabledFor(currentCompanyId)&&<AtoomOAuthPanel key={currentCompanyId+':'+currentUser?.id} companyId={currentCompanyId}/>}
         {activeSection==='reminders'&&(isCompanyAdmin||pushEnabled)&&<PushReminderSettings key={currentCompanyId + ':' + currentUser?.id} />}
         {isCompanyAdmin&&activeSection==='performance'&&<div className="space-y-4"><CompanyPerformanceSettings/><section className="space-y-3"><h2 className="text-sm font-semibold">Accès aux outils de gestion</h2><Link to="/timetracking/validation" className="flex min-h-11 items-center justify-between rounded-xl border border-slate-700 bg-slate-900 p-4">Validation des heures <ChevronRight size={18}/></Link><Link to="/journal" className="flex min-h-11 items-center justify-between rounded-xl border border-slate-700 bg-slate-900 p-4">Journal <ChevronRight size={18}/></Link></section></div>}
         {!isCompanyAdmin&&activeSection==='preferences'&&<PreferencesPanel userId={currentUser?.id}/>}
