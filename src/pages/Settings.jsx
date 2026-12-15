@@ -7,6 +7,7 @@ import { useUserPreferences } from '../hooks/useUserPreferences';
 import CompanyPerformanceSettings from '../components/CompanyPerformanceSettings';
 import AtoomPreproductionStatus, {isAtoomPreproduction} from '../components/AtoomPreproductionStatus';
 import AtoomIntegrationDemo from '../components/AtoomIntegrationDemo';
+import AtoomOAuthPanel, {liveAtoomEnabled} from '../components/AtoomOAuthPanel';
 import OperationalPreferenceEditor from '../components/OperationalPreferenceEditor';
 import {operationalPreferencesEnabled} from '../hooks/useOperationalProjects';
 import PushReminderSettings from '../components/PushReminderSettings';
@@ -270,7 +271,7 @@ const SettingsContent = () => {
         {key:'users',icon:Users,title:'Utilisateurs et accès',description:'Inviter, rechercher et gérer les accès'},
         {key:'reminders',icon:BellRing,title:'Rappels des heures',description:'Horaires, fermetures et historique des envois'},
         ...(operationalPreferencesEnabled?[{key:'categories',icon:Briefcase,title:'Chantier, service et inspections',description:'Classer les projets pour le pointage'}]:[]),
-        ...((import.meta.env.VITE_BUILDTRACK_ATOOM_DEMO==='true'||isAtoomPreproduction(currentCompanyId))?[{key:'atoom',icon:Briefcase,title:'Intégration Atoom',description:'Simulation et état de préproduction'}]:[]),
+        ...((liveAtoomEnabled||import.meta.env.VITE_BUILDTRACK_ATOOM_DEMO==='true'||isAtoomPreproduction(currentCompanyId))?[{key:'atoom',icon:Briefcase,title:'Intégration Atoom',description:liveAtoomEnabled?'Autorisation en lecture seule':'Simulation et état de préproduction'}]:[]),
         {key:'performance',icon:BarChart3,title:'Performance et outils',description:'IPMO, validation des heures et journal'},
     ];
     const personalSections=[
@@ -364,7 +365,8 @@ const SettingsContent = () => {
             {(sites||[]).filter(site=>String(site.company_id)===String(currentCompanyId)&&site.status==='active'&&site.name.toLowerCase().includes(siteSearch.toLowerCase())).slice(0,50).map(site=><div key={site.id} className="rounded-lg border border-slate-200 p-3 space-y-2"><button type="button" aria-expanded={siteEdit===site.id} onClick={()=>setSiteEdit(old=>old===site.id?null:site.id)} className="flex min-h-11 w-full items-center justify-between gap-2 text-left font-semibold">{site.name}<ChevronRight size={18}/></button>{siteEdit===site.id&&<OperationalPreferenceEditor key={currentCompanyId+':'+site.id} companyId={currentCompanyId} targetId={site.id} kind="site"/>}</div>)}
             <p className="text-xs text-slate-600">50 premiers résultats au maximum. Affinez la recherche si nécessaire.</p>
         </section>}
-        {isCompanyAdmin&&activeSection==='atoom'&&isAtoomPreproduction(currentCompanyId)&&<AtoomPreproductionStatus key={currentCompanyId} companyId={currentCompanyId}/>}
+        {isCompanyAdmin&&activeSection==='atoom'&&liveAtoomEnabled&&<AtoomOAuthPanel key={currentCompanyId+':'+currentUser?.id} companyId={currentCompanyId}/>}
+         {isCompanyAdmin&&activeSection==='atoom'&&isAtoomPreproduction(currentCompanyId)&&<AtoomPreproductionStatus key={currentCompanyId} companyId={currentCompanyId}/>}
         {isCompanyAdmin&&import.meta.env.VITE_BUILDTRACK_ATOOM_DEMO==='true'&&activeSection==='atoom'&&<AtoomIntegrationDemo/>}
         {activeSection==='reminders'&&(isCompanyAdmin||pushEnabled)&&<PushReminderSettings key={currentCompanyId + ':' + currentUser?.id} />}
         {isCompanyAdmin&&activeSection==='performance'&&<div className="space-y-4"><CompanyPerformanceSettings/><section className="space-y-3"><h2 className="text-sm font-semibold">Accès aux outils de gestion</h2><Link to="/timetracking/validation" className="flex min-h-11 items-center justify-between rounded-xl border border-slate-700 bg-slate-900 p-4">Validation des heures <ChevronRight size={18}/></Link><Link to="/journal" className="flex min-h-11 items-center justify-between rounded-xl border border-slate-700 bg-slate-900 p-4">Journal <ChevronRight size={18}/></Link></section></div>}
